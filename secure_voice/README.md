@@ -1,0 +1,125 @@
+# Secure Voice Messenger
+
+A real-time **encrypted voice messaging** app for the CS401 course project.
+You record a voice message on one laptop, it is protected by **three
+cryptographic layers**, sent over the network, and decrypted & played on another
+laptop. A third laptop acts as a **Man-In-The-Middle (MITM)** attacker to show
+both passive and active attacks.
+
+> **Full step-by-step setup and 3-laptop demo instructions are in
+> [`../SETUP_AND_TESTING.md`](../SETUP_AND_TESTING.md).** This file is a short
+> technical summary.
+
+## The three layers
+
+
+| Layer | Algorithm       | Purpose                                                 |
+| ----- | --------------- | ------------------------------------------------------- |
+| 1     | AES-256-CBC     | **Confidentiality** — hides the audio                  |
+| 2     | HMAC-SHA256     | **Integrity** — detects any change to the data         |
+| 3     | RSA-2048 (OAEP) | **Key exchange** — safely delivers the AES & HMAC keys |
+
+## How one message is sent (A = sender, B = receiver)
+
+```
+A connects to B on port 12347
+1. B -> A : B's RSA public key
+2. A -> B : fresh AES key + HMAC key, encrypted with RSA   (Layer 3)
+3. A -> B : IV + AES(audio) + HMAC tag                     (Layers 1 + 2)
+4. B -> A : "OK" (HMAC passed) or "REJECTED" (tampered)
+```
+
+Every message uses **new random keys and a new IV**, so the same audio never
+looks the same twice on the wire.
+
+### Packet on the wire
+
+
+| Field      | Size     | Meaning                                        |
+| ---------- | -------- | ---------------------------------------------- |
+| IV         | 16 bytes | AES initialization vector (random per message) |
+| ciphertext | variable | AES-256-CBC encrypted audio                    |
+| HMAC tag   | 32 bytes | HMAC-SHA256 over (IV + ciphertext)             |
+
+(Each block is sent as `[4-byte length][data]` so the other side knows how much
+to read.)
+
+## Quick start (one laptop)
+
+```
+cd secure_voice
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+
+python -m pytest tests/ -v      # run all tests (expect 15 passed)
+python app.py Alice             # open the app (send to 127.0.0.1 to test yourself)
+python demo_mitm_localhost.py   # see the MITM attack on one laptop
+```
+
+## Files
+
+```
+config.py                 settings (port, audio, key sizes) - edit this on demo day
+crypto_aes.py             Layer 1: AES-256
+crypto_hmac.py            Layer 2: HMAC-SHA256
+crypto_rsa.py             Layer 3: RSA-2048
+audio.py                  record / play / save / load .wav
+network.py                the message protocol over TCP
+app.py                    main GUI app (run on Laptop A and B)
+mitm.py                   MITM attacker (run on Laptop C)
+demo_mitm_localhost.py    full MITM demo on a single laptop
+cli_sender.py             text-only sender (for quick testing)
+cli_receiver.py           text-only receiver (for quick testing)
+tests/test_unit.py        9 unit tests (the crypto in isolation)
+tests/test_integration.py 6 integration tests (full pipeline over real sockets)
+```
+
+## Running the MITM attacker (Laptop C)
+
+**The honest version — A is never told about C.** A always sends to **B's real IP**.
+C gets in the middle by itself with **ARP spoofing**, so nothing on A or B is
+reconfigured. Run the attacker console (in an **Administrator** terminal, with
+**Npcap** installed):
+
+```
+python hacker_app.py
+```
+
+Then in the window:
+
+1. **Scan network** → the other laptops appear with their MAC addresses.
+2. Pick the **sender (A)** and the **receiver (B)**.
+3. **Pre-flight check** → confirms this Wi-Fi actually allows the attack.
+4. Choose **Passive** (eavesdrop) or **Active** (tamper) and **Start interception**.
+5. Have A send a voice message → every captured block appears in the feed
+   (passive shows only AES noise; active makes B reply **REJECTED**).
+
+How it works: C poisons A's and B's ARP caches so A's traffic to B's IP is
+diverted to C; a WinDivert redirect hands that traffic to a local proxy that
+relays it on to the real B.  `A → (thinks it's B) → C → real B`.
+
+> **Wi-Fi note:** ARP spoofing is a Layer-2 trick. Some phone hotspots block it
+> (client isolation). The **Pre-flight check** tells you in advance, and the
+> **Localhost lab** button runs the whole attack on one laptop as a guaranteed
+> backup.
+
+**Command-line version** (assumes A's traffic already reaches C, e.g. for a quick
+localhost test — no ARP spoofing):
+
+```
+python mitm.py <receiver_B_ip>          # passive: capture + relay (audio still works)
+python mitm.py <receiver_B_ip> flip     # active: flip one byte -> B rejects it
+```
+
+## Tests
+
+- **Unit tests** (`test_unit.py`): each crypto layer on its own — AES round-trip,
+  wrong key fails, HMAC detects a bit-flip, RSA key exchange, etc.
+- **Integration tests** (`test_integration.py`): the whole pipeline over real
+  localhost sockets, including a full 60-second message and a rejected tampered
+  message.
+
+```
+python -m pytest tests/ -v
+```

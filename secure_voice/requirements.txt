@@ -1,0 +1,9 @@
+pyaudio==0.2.14
+pycryptodome==3.20.0
+pytest==8.3.3
+customtkinter==5.2.2
+
+# For the attacker console (hacker_app.py) on Laptop C only.
+# scapy also needs Npcap installed (https://npcap.com) and C run as Administrator.
+scapy==2.8.0
+pydivert==4.0.1
