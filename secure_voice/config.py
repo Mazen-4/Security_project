@@ -3,6 +3,18 @@
 # On demo day, this is the only file you may need to change.
 
 import os
+import sys
+
+# Base folder for runtime files (received/, captured/).
+# Normally this is the secure_voice folder (next to this config.py). When the
+# project is run as a PyInstaller .exe, __file__ points inside a temporary
+# extraction / _internal folder, so instead we anchor next to the .exe - that
+# way captures and received messages land in a folder the user can actually find
+# (and not in system32 when the attacker runs elevated).
+if getattr(sys, "frozen", False):
+    BASE_DIR = os.path.dirname(sys.executable)
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 # ---------------- Network ----------------
 # The TCP port every laptop listens on (same port on A, B and C)
@@ -25,7 +37,7 @@ MAX_RECORD_SECONDS = 90 # a voice message can be at most 90 seconds long
 # Folder where received voice messages are saved as .wav files.
 # It is always inside the secure_voice folder (next to this config.py file),
 # no matter which folder you start the program from.
-RECEIVED_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "received")
+RECEIVED_FOLDER = os.path.join(BASE_DIR, "received")
 
 # ---------------- Cryptography ----------------
 AES_KEY_SIZE = 32       # 32 bytes = 256-bit AES key

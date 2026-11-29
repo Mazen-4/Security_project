@@ -25,8 +25,8 @@ import config
 from network import receive_block, send_block
 from audio import save_wav
 
-# Where captured packets are saved on disk.
-CAPTURE_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "captured")
+# Where captured packets are saved on disk (next to the .exe when frozen).
+CAPTURE_FOLDER = os.path.join(config.BASE_DIR, "captured")
 
 
 def _noop(*args, **kwargs):

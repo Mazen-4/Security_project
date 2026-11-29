@@ -57,6 +57,33 @@ python app.py Alice             # open the app (send to 127.0.0.1 to test yourse
 python demo_mitm_localhost.py   # see the MITM attack on one laptop
 ```
 
+## Build standalone .exe files (no Python needed on the demo laptops)
+
+On a Windows machine that already has the project set up (the `.venv`), run from
+the `secure_voice` folder:
+
+```
+.\build.ps1
+```
+
+This produces two folders under `dist\`:
+
+| Output                                            | Run on          | Notes                                            |
+| ------------------------------------------------- | --------------- | ------------------------------------------------ |
+| `dist\SecureVoice\SecureVoice.exe`                | Laptop A and B  | the voice messenger (just double-click)          |
+| `dist\SecureVoiceAttacker\SecureVoiceAttacker.exe`| Laptop C        | the MITM attacker; auto-requests Administrator   |
+
+Copy the **whole** folder (not just the `.exe`) to each laptop — the `.exe` needs
+the files next to it. Laptop C still needs **Npcap** installed.
+
+**Antivirus note:** the attacker exe bundles packet-injection tools (scapy +
+WinDivert) and asks for admin, so most antivirus (Bitdefender, Defender, …) will
+lock or quarantine it — both while building *and* when you launch it on C. Add
+the `secure_voice` (or `dist`) folder as an exception in your antivirus and
+restore the exe from quarantine if needed. The A/B messenger exe is not affected.
+If that fight isn't worth it on C, just run `python hacker_app.py` there instead
+(C is the one laptop you set up by hand anyway).
+
 ## Files
 
 ```
