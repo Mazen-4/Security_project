@@ -31,6 +31,7 @@ import customtkinter as ctk
 import config
 import network
 import arp_mitm
+import wifi_crack
 from mitm_core import MitmProxy
 from audio import play_audio, load_wav
 
@@ -50,6 +51,7 @@ mode = None                  # None / "real" / "local"
 spoofer = None               # arp_mitm.ArpSpoofer
 redirect = None              # arp_mitm.TransparentRedirect
 proxy = None                 # mitm_core.MitmProxy
+wifi_stop = threading.Event()  # set by the Stop button to abort Wi-Fi cracking
 
 MY_IP = arp_mitm.get_my_ip()
 _original_port = config.PORT # saved so localhost lab can restore it
@@ -81,6 +83,22 @@ def start_thread(job, args=()):
 # ===================================================================
 # Background jobs
 # ===================================================================
+def wifi_list_job():
+    on_log("Listing nearby Wi-Fi networks ...")
+    names = wifi_crack.list_networks()
+    if names:
+        on_log("Nearby networks: " + ", ".join(names))
+    else:
+        on_log("No Wi-Fi networks found (is the Wi-Fi adapter on?).")
+
+
+def crack_job(ssid, passwords):
+    wifi_stop.clear()
+    found = wifi_crack.crack(ssid, passwords, on_log=on_log,
+                             should_stop=wifi_stop.is_set)
+    events.put(("wifi_done", found))
+
+
 def scan_job():
     on_log("Scanning the local network for other devices ...")
     try:
@@ -228,6 +246,29 @@ def stop_job():
 # ===================================================================
 # Button actions (main thread)
 # ===================================================================
+def on_wifi_scan_click():
+    start_thread(wifi_list_job)
+
+
+def on_crack_click():
+    ssid = ssid_entry.get().strip()
+    if not ssid:
+        on_log("Type the Wi-Fi name (SSID) you are allowed to test first.")
+        return
+    passwords = wifi_crack._parse_passwords(pw_textbox.get("1.0", "end"))
+    if not passwords:
+        on_log("Add some candidate passwords (one per line, 8-63 characters).")
+        return
+    crack_button.configure(state="disabled", text="Cracking ...")
+    wifi_stop_button.configure(state="normal")
+    start_thread(crack_job, (ssid, passwords))
+
+
+def on_crack_stop_click():
+    wifi_stop.set()
+    wifi_stop_button.configure(state="disabled")
+
+
 def on_scan_click():
     scan_button.configure(state="disabled", text="Scanning ...")
     for widget in hosts_list.winfo_children():
@@ -403,6 +444,12 @@ def check_events():
                 known_hosts[host["ip"]] = host["mac"]
                 add_host_row(host["ip"], host["mac"])
 
+        elif kind == "wifi_done":
+            crack_button.configure(state="normal", text="Crack & join")
+            wifi_stop_button.configure(state="disabled")
+            if event[1]:                     # a password was found
+                set_status("● ON THE WI-FI", "#bbf7d0", "#14341f")
+
         elif kind == "scan_done":
             scan_button.configure(state="normal", text="Scan network")
             if not known_hosts:
@@ -520,6 +567,37 @@ body.grid_rowconfigure(0, weight=1)
 # bottom of this card gets clipped off the window and Start looks "missing").
 left_column = ctk.CTkScrollableFrame(body, fg_color="transparent")
 left_column.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+
+# Card: join the Wi-Fi (step 0 - crack a weak network password to get on the LAN)
+wifi_card = make_card(left_column, "0 · Join the Wi-Fi",
+                      "Guess a weak Wi-Fi password so C can get onto the network (your own network only)")
+wifi_card.pack(fill="x", pady=(0, 16))
+
+wifi_scan_button = ctk.CTkButton(wifi_card, text="List nearby Wi-Fi", command=on_wifi_scan_click,
+                                 height=34, corner_radius=8, fg_color=ROW_BG, hover_color=BORDER, font=FONT_BOLD)
+wifi_scan_button.pack(fill="x", padx=18, pady=(0, 8))
+
+ssid_entry = ctk.CTkEntry(wifi_card, placeholder_text="Wi-Fi name (SSID) to test", height=34, fg_color=ROW_BG,
+                          border_color=BORDER, text_color=TEXT, font=FONT_TEXT)
+ssid_entry.pack(fill="x", padx=18, pady=(0, 8))
+
+ctk.CTkLabel(wifi_card, text="Candidate passwords  (one per line, 8-63 chars)", text_color=TEXT_MUTED,
+             font=FONT_SMALL_BOLD, anchor="w").pack(fill="x", padx=18)
+pw_textbox = ctk.CTkTextbox(wifi_card, height=90, font=FONT_MONO, fg_color=ROW_BG,
+                            border_color=BORDER, border_width=1, corner_radius=8, wrap="none")
+pw_textbox.pack(fill="x", padx=18, pady=(2, 8))
+
+wifi_buttons = ctk.CTkFrame(wifi_card, fg_color="transparent")
+wifi_buttons.pack(fill="x", padx=18, pady=(0, 14))
+wifi_buttons.grid_columnconfigure(0, weight=3)
+wifi_buttons.grid_columnconfigure(1, weight=1)
+crack_button = ctk.CTkButton(wifi_buttons, text="Crack & join", command=on_crack_click, height=40,
+                             corner_radius=10, fg_color=RED, hover_color=RED_HOVER, font=FONT_BOLD)
+crack_button.grid(row=0, column=0, sticky="ew", padx=(0, 4))
+wifi_stop_button = ctk.CTkButton(wifi_buttons, text="Stop", command=on_crack_stop_click, height=40,
+                                 corner_radius=10, fg_color="#475569", hover_color="#334155",
+                                 font=FONT_BOLD, state="disabled")
+wifi_stop_button.grid(row=0, column=1, sticky="ew", padx=(4, 0))
 
 # Card: targets
 targets_card = make_card(left_column, "1 · Victims", "Scan the Wi-Fi, then pick the sender (A) and receiver (B)")
