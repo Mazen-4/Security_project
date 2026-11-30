@@ -515,7 +515,10 @@ body.grid_columnconfigure(0, weight=2)
 body.grid_columnconfigure(1, weight=3)
 body.grid_rowconfigure(0, weight=1)
 
-left_column = ctk.CTkFrame(body, fg_color="transparent")
+# Scrollable so the Start / Stop / Localhost-lab buttons are ALWAYS reachable,
+# even on small screens or at 125%/150% Windows display scaling (otherwise the
+# bottom of this card gets clipped off the window and Start looks "missing").
+left_column = ctk.CTkScrollableFrame(body, fg_color="transparent")
 left_column.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
 
 # Card: targets
