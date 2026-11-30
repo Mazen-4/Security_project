@@ -5,10 +5,15 @@
 #
 #   A connects to B on port 12347
 #   1. B  -> A : B's RSA public key
-#   2. A  -> B : new AES key + HMAC key, encrypted with B's RSA public key   (Layer 3)
+#   2. A  -> B : a new AES key, encrypted with B's RSA public key            (Layer 3)
 #   3. A  -> B : the packet  =  IV + AES ciphertext of the audio + HMAC tag   (Layers 1 + 2)
 #   4. B  -> A : "OK" if the HMAC check passed, "REJECTED" if not
 #   connection is closed
+#
+# Note on the keys (see config.py for the full explanation):
+#   * The AES key (secrecy)   is new every message and IS sent, locked in RSA.
+#   * The HMAC key (integrity) is the SHARED SECRET config.SHARED_HMAC_KEY that
+#     A and B already agreed on. It is NOT sent over the network.
 #
 # Every piece of data is sent as a "block":  [4 bytes length][the data]
 # so the other side knows exactly how many bytes to read.
@@ -17,7 +22,7 @@ import socket
 
 import config
 from crypto_aes import make_aes_key, aes_encrypt, aes_decrypt
-from crypto_hmac import make_hmac_key, hmac_sign, hmac_verify
+from crypto_hmac import hmac_sign, hmac_verify
 from crypto_rsa import make_rsa_keys, rsa_encrypt, rsa_decrypt
 
 
@@ -107,14 +112,16 @@ def send_voice_message(peer_ip, audio_bytes, log=print):
         public_key = receive_block(sock)
         log("Received the receiver's RSA public key")
 
-        # Step 2: make NEW random keys just for this message
+        # Step 2: make a NEW random AES key just for this message.
+        # The HMAC key is NOT made here - it is the shared secret both sides
+        # already agreed on (config.SHARED_HMAC_KEY), so it is never sent.
         aes_key = make_aes_key()
-        hmac_key = make_hmac_key()
+        hmac_key = config.SHARED_HMAC_KEY
 
-        # Step 3 (Layer 3): lock both keys with RSA and send them
-        encrypted_keys = rsa_encrypt(public_key, aes_key + hmac_key)
+        # Step 3 (Layer 3): lock ONLY the AES key with RSA and send it
+        encrypted_keys = rsa_encrypt(public_key, aes_key)
         send_block(sock, encrypted_keys)
-        log("Sent the AES + HMAC keys (encrypted with RSA)")
+        log("Sent the AES key (encrypted with RSA)")
 
         # Step 4 (Layers 1 + 2): encrypt + sign the audio and send it
         packet = build_packet(aes_key, hmac_key, audio_bytes)
@@ -139,13 +146,13 @@ def receive_voice_message(conn, private_key, public_key, log=print):
     # Step 1: send our RSA public key to the sender
     send_block(conn, public_key)
 
-    # Step 2 (Layer 3): receive the encrypted keys and unlock them
-    # with our RSA private key
+    # Step 2 (Layer 3): receive the encrypted AES key and unlock it
+    # with our RSA private key. The HMAC key is the shared secret we already
+    # have (config.SHARED_HMAC_KEY), so it does NOT arrive over the network.
     encrypted_keys = receive_block(conn)
-    keys = rsa_decrypt(private_key, encrypted_keys)
-    aes_key = keys[:config.AES_KEY_SIZE]     # first 32 bytes
-    hmac_key = keys[config.AES_KEY_SIZE:]    # last 32 bytes
-    log("Got the session keys (decrypted with our RSA private key)")
+    aes_key = rsa_decrypt(private_key, encrypted_keys)
+    hmac_key = config.SHARED_HMAC_KEY
+    log("Got the AES key (decrypted with our RSA private key)")
 
     # Step 3: receive the packet
     packet = receive_block(conn)

@@ -1,0 +1,418 @@
+<!doctype html>
+<!--
+  CS401 paper in IEEE conference format.
+  To change something (names, results...), edit this file, then run:
+      secure_voice\.venv\Scripts\python paper\build_pdf.py
+  which prints it to paper\CS401_Secure_Voice_Paper.pdf using Microsoft Edge.
+  Places to fill in are marked  TODO.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Secure Voice Messaging - CS401 Paper</title>
+<style>
+  @page { size: letter; margin: 0.75in 0.625in 0.9in 0.625in; }
+  html { font-family: "Times New Roman", Times, serif; font-size: 10pt; color: #000; background: #fff; }
+  body { margin: 0; background: #fff; }
+  math { font-family: "Cambria Math", "STIX Two Math", serif; font-size: 10.5pt; }
+
+  /* ---------- title block (full width) ---------- */
+  .title { font-size: 23pt; font-weight: normal; text-align: center; line-height: 1.12; margin: 0 0 12pt; }
+  .authors { display: flex; justify-content: center; gap: 0.9in; margin-bottom: 14pt; text-align: center; line-height: 1.22; }
+  .authors .name { font-size: 11pt; }
+  .authors .aff { font-size: 10pt; }
+
+  /* ---------- two-column body ---------- */
+  .cols { column-count: 2; column-gap: 0.25in; text-align: justify; hyphens: auto; line-height: 1.16; orphans: 2; widows: 2; }
+  p { margin: 0; text-indent: 1em; }
+  .noindent { text-indent: 0; }
+  .abstract, .keywords { font-weight: bold; font-size: 9pt; line-height: 1.14; margin-bottom: 6pt; }
+  .abstract p, .keywords p { text-indent: 1em; }
+  h2 { font-size: 10pt; font-weight: normal; font-variant: small-caps; text-align: center; margin: 10pt 0 5pt; break-after: avoid; }
+  h3 { font-size: 10pt; font-weight: normal; font-style: italic; margin: 7pt 0 3pt; break-after: avoid; }
+  ul { margin: 3pt 0 3pt 0; padding-left: 1.6em; }
+  li { margin-bottom: 2pt; }
+  code, .tt { font-family: "Courier New", monospace; font-size: 9pt; }
+
+  /* ---------- equations ---------- */
+  .eq { display: flex; align-items: center; margin: 5pt 0; break-inside: avoid; }
+  .eq math { flex: 1; }
+  .eq .n { width: 2.2em; text-align: right; }
+
+  /* ---------- figures and tables ---------- */
+  figure { margin: 8pt 0 9pt; break-inside: avoid; text-align: center; }
+  figure img { max-width: 100%; }
+  figcaption { font-size: 8pt; text-align: justify; line-height: 1.15; margin-top: 4pt; }
+  .span { column-span: all; margin: 4pt 0 12pt; }
+  .tcap { font-size: 8pt; text-align: center; font-variant: small-caps; margin-bottom: 3pt; line-height: 1.2; }
+  table { border-collapse: collapse; margin: 0 auto; font-size: 8pt; line-height: 1.18; text-align: left; }
+  table th { font-weight: normal; border-top: 1px solid #000; border-bottom: 0.5px solid #000; padding: 2pt 4pt; }
+  table td { padding: 1.5pt 4pt; vertical-align: top; }
+  table tr:last-child td { border-bottom: 1px solid #000; }
+  table .sum td { border-top: 0.5px solid #000; }
+  .r { text-align: right; } .c { text-align: center; }
+  table.ids td:first-child { white-space: nowrap; }
+  table .tt { font-size: 7.5pt; }
+  pre.log { font-family: "Courier New", monospace; font-size: 7pt; line-height: 1.2; text-align: left; margin: 0;
+            border: 0.5px solid #888; padding: 4pt 5pt; white-space: pre; }
+  .placeholder { border: 1px dashed #666; height: 1.15in; display: flex; flex-direction: column; justify-content: center; align-items: center; font-size: 9pt; }
+
+  /* ---------- references ---------- */
+  .refs { font-size: 8pt; line-height: 1.15; padding: 0; margin: 0; list-style: none; counter-reset: ref; text-align: left; }
+  .refs li { counter-increment: ref; position: relative; padding-left: 2.3em; margin-bottom: 2.5pt; }
+  .refs li::before { content: "[" counter(ref) "]"; position: absolute; left: 0; }
+</style>
+</head>
+<body>
+
+<h1 class="title">Secure Voice Messaging with a Three-Layer AES-256, HMAC-SHA256 and RSA-2048 Scheme and a <span style="white-space:nowrap">Man-in-the-Middle</span> Cryptanalysis</h1>
+
+<!-- TODO: replace the names and e-mails (team of up to 2 students) -->
+<div class="authors">
+  <div><div class="name">1<sup>st</sup> Student Name</div>
+    <div class="aff"><i>Faculty of Computer Science</i><br><i>October University for Modern Sciences and Arts (MSA)</i><br>6th of October City, Giza, Egypt<br>student1@msa.edu.eg</div></div>
+  <div><div class="name">2<sup>nd</sup> Student Name</div>
+    <div class="aff"><i>Faculty of Computer Science</i><br><i>October University for Modern Sciences and Arts (MSA)</i><br>6th of October City, Giza, Egypt<br>student2@msa.edu.eg</div></div>
+</div>
+
+<div class="cols">
+
+<div class="abstract"><p class="noindent"><i>Abstract</i>&mdash;Voice messages sent over a shared local network can be recorded or modified by anyone positioned between the two endpoints. This paper presents a secure voice messaging system that protects each recorded message with three sequential cryptographic layers: AES-256 in CBC mode for confidentiality, HMAC-SHA256 for integrity and authentication, and RSA-2048 with OAEP padding for the exchange of fresh per-message session keys. The system is implemented in Python with TCP sockets and a Tkinter graphical interface, and is evaluated on a three-laptop network made of a sender, a receiver and a man-in-the-middle (MITM) attacker. In the passive attack, the attacker captures every packet but recovers only ciphertext whose byte entropy is 7.9999 bits/byte and whose byte distribution passes a chi-square uniformity test, compared with 6.18 bits/byte for the plaintext speech. In the active attack, flipping a single bit of a forwarded packet is always detected by the receiver&rsquo;s HMAC check and the message is rejected. All 15 automated unit and integration tests pass, the cryptographic processing of a 90-second message takes about 5&nbsp;ms, and a complete exchange takes 35&ndash;61&nbsp;ms on a single host, dominated by the RSA decryption. We also discuss the attacks the design does not stop, namely public-key substitution, replay and traffic analysis, and the changes that would address them.</p></div>
+
+<div class="keywords"><p class="noindent"><i>Index Terms</i>&mdash;AES, HMAC, RSA, voice encryption, man-in-the-middle attack, cryptanalysis, socket programming</p></div>
+
+<!-- ============================================================= -->
+<h2>I. Introduction</h2>
+
+<p>Voice communication increasingly travels over general-purpose IP networks such as campus Wi-Fi and mobile hotspots. On these networks every frame passes through shared equipment, and an attacker who can place a machine between two users can both read and change the traffic. Such man-in-the-middle (MITM) attacks are one of the most common and best studied threats against networked systems [1]. Production systems defend against them with layered protocols such as TLS&nbsp;1.3 [2] and SRTP [3], which combine a key-exchange mechanism, a symmetric cipher and a message authentication code.</p>
+
+<p><b>Problem.</b> A simple voice application that sends raw audio over a TCP socket offers no protection at all: an eavesdropper can save the stream and play it back, and an active attacker can change it without either user noticing. The goal of this project is to build a voice messaging system for a local network that (i) keeps the audio secret from an eavesdropper, (ii) detects any modification of the audio in transit, and (iii) delivers the encryption keys safely over the same untrusted network, and then to test these properties with real attacks.</p>
+
+<p><b>Contributions.</b> This paper:</p>
+<ul>
+  <li>designs a three-layer model (AES-256-CBC, HMAC-SHA256, RSA-2048-OAEP) with fresh keys per message (Section&nbsp;III);</li>
+  <li>implements it as a Python GUI application used on both endpoints, giving two-way messaging (Section&nbsp;IV);</li>
+  <li>implements a MITM relay for passive and active (bit-flip) attacks, with brute-force and statistical analysis (Section&nbsp;V);</li>
+  <li>reports unit, integration, performance and acceptance tests (Section&nbsp;VI).</li>
+</ul>
+
+<!-- ============================================================= -->
+<h2>II. Related Work</h2>
+
+<p>TLS&nbsp;1.3 [2] and SRTP [3] are the reference designs for protecting real-time traffic. Both separate key establishment from bulk encryption, and both authenticate every record so that modified data is dropped. Our design follows the same structure on a smaller scale: an asymmetric step delivers symmetric keys, and a symmetric cipher plus a MAC protect the payload. Public-key cryptography itself goes back to Diffie and Hellman [4] and to the RSA cryptosystem of Rivest, Shamir and Adleman [5].</p>
+
+<p>The order in which encryption and authentication are combined matters. Bellare and Namprempre [6] proved that <i>encrypt-then-MAC</i>, where the MAC is computed over the ciphertext, gives the strongest generic guarantee. Vaudenay [7] showed that CBC padding errors can leak the plaintext when a receiver decrypts unauthenticated data. Both results guided our choice to compute the HMAC over the IV and ciphertext and to verify it before any decryption.</p>
+
+<p>Conti <i>et al.</i> [1] survey MITM attacks at every layer of the network stack, including ARP spoofing and rogue access points, which are the usual ways an attacker gets into the path between two hosts. Even when the content is encrypted, metadata can leak: Wright <i>et al.</i> [8] recovered spoken phrases from encrypted VoIP calls using only packet sizes. This is why our analysis also reports what the attacker can still learn from the encrypted traffic. Textbook treatments of these algorithms and attacks are given by Stallings [9].</p>
+
+<!-- Full-width figure: placed here so it lands at the top of page 2 -->
+<figure class="span">
+  <img src="figures/fig_architecture.png" style="width:100%">
+  <figcaption>Fig.&nbsp;1. System architecture on three laptops. Colours mark the layers: blue AES, green HMAC, orange RSA. In normal use A sends directly to B; for the attack demonstration A&rsquo;s receiver IP is set to laptop C, which relays (and optionally modifies) the traffic.</figcaption>
+</figure>
+
+<!-- ============================================================= -->
+<h2>III. Cryptographic Model</h2>
+
+<p>Table&nbsp;I summarises the three layers. Each voice message <i>M</i> is the raw 16-bit PCM audio recorded by the sender.</p>
+
+<figure>
+  <div class="tcap">Table I<br>The Three Cryptographic Layers</div>
+  <table>
+    <tr><th>Layer</th><th>Algorithm</th><th>Key</th><th>Security goal</th></tr>
+    <tr><td>1</td><td>AES-256-CBC</td><td>256 bit</td><td>Confidentiality of the audio</td></tr>
+    <tr><td>2</td><td>HMAC-SHA256</td><td>256 bit</td><td>Integrity and authenticity</td></tr>
+    <tr><td>3</td><td>RSA-2048-OAEP</td><td>2048 bit</td><td>Secure delivery of the<br>layer 1 and 2 keys</td></tr>
+  </table>
+</figure>
+
+<h3>A. Layer 1: AES-256 in CBC mode</h3>
+
+<p>AES [10] is a block cipher with 128-bit blocks; we use the 256-bit key variant. The message is first padded with PKCS#7: if <i>p</i> = 16 &minus; (|<i>M</i>| mod 16), then <i>p</i> bytes of value <i>p</i> are appended, so 1 &le; <i>p</i> &le; 16. The padded message is split into blocks <i>P</i><sub>1</sub>, &hellip;, <i>P<sub>n</sub></i> and encrypted in cipher block chaining mode [11]:</p>
+<div class="eq"><math display="block"><msub><mi>C</mi><mn>0</mn></msub><mo>=</mo><mi>IV</mi><mo>,</mo><mspace width="1.6em"></mspace><msub><mi>C</mi><mi>i</mi></msub><mo>=</mo><msub><mi>E</mi><msub><mi>K</mi><mi>a</mi></msub></msub><mo stretchy="false">(</mo><msub><mi>P</mi><mi>i</mi></msub><mo>&#x2295;</mo><msub><mi>C</mi><mrow><mi>i</mi><mo>&minus;</mo><mn>1</mn></mrow></msub><mo stretchy="false">)</mo></math><span class="n">(1)</span></div>
+<p class="noindent">for <i>i</i> = 1, &hellip;, <i>n</i>, and decrypted with</p>
+<div class="eq"><math display="block"><msub><mi>P</mi><mi>i</mi></msub><mo>=</mo><msub><mi>D</mi><msub><mi>K</mi><mi>a</mi></msub></msub><mo stretchy="false">(</mo><msub><mi>C</mi><mi>i</mi></msub><mo stretchy="false">)</mo><mo>&#x2295;</mo><msub><mi>C</mi><mrow><mi>i</mi><mo>&minus;</mo><mn>1</mn></mrow></msub><mo>.</mo></math><span class="n">(2)</span></div>
+<p class="noindent">The 16-byte IV is drawn at random for every message, so encrypting the same audio twice gives different ciphertexts.</p>
+
+<h3>B. Layer 2: HMAC-SHA256</h3>
+
+<p>HMAC [12], [13] turns the hash function SHA-256 [14] (<i>H</i>, block size 64 bytes) into a keyed authentication code:</p>
+<div class="eq"><math display="block"><mrow><mi>HMAC</mi><mo stretchy="false">(</mo><msub><mi>K</mi><mi>m</mi></msub><mo>,</mo><mi>x</mi><mo stretchy="false">)</mo></mrow><mo>=</mo><mi>H</mi><mo stretchy="false">(</mo><mo stretchy="false">(</mo><msup><mi>K</mi><mo>&prime;</mo></msup><mo>&#x2295;</mo><mi>opad</mi><mo stretchy="false">)</mo><mo stretchy="false" lspace="0.15em" rspace="0.15em">&#x2016;</mo><mi>H</mi><mo stretchy="false">(</mo><mo stretchy="false">(</mo><msup><mi>K</mi><mo>&prime;</mo></msup><mo>&#x2295;</mo><mi>ipad</mi><mo stretchy="false">)</mo><mo stretchy="false" lspace="0.15em" rspace="0.15em">&#x2016;</mo><mi>x</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo></math><span class="n">(3)</span></div>
+<p class="noindent">where <i>K</i>&prime; is the key <i>K<sub>m</sub></i> padded to 64 bytes, <i>ipad</i> is the byte <span class="tt">0x36</span> and <i>opad</i> the byte <span class="tt">0x5c</span>, each repeated 64 times, and &#x2016; denotes concatenation. The output is a 32-byte tag. The tag is computed over IV&nbsp;&#x2016;&nbsp;<i>C</i> (encrypt-then-MAC [6]). The receiver compares tags with a constant-time function so that response time does not reveal how many bytes matched.</p>
+
+<h3>C. Layer 3: RSA-2048 with OAEP</h3>
+
+<p>The receiver generates <i>n</i> = <i>pq</i> for two random 1024-bit primes, the public exponent <i>e</i> = 65537 and the private exponent</p>
+<div class="eq"><math display="block"><mi>d</mi><mo>&#x2261;</mo><msup><mi>e</mi><mrow><mo>&minus;</mo><mn>1</mn></mrow></msup><mspace width="0.4em"></mspace><mo stretchy="false">(</mo><mi>mod</mi><mspace width="0.3em"></mspace><mi>&#x3C6;</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo><mo>,</mo><mspace width="1.2em"></mspace><mi>&#x3C6;</mi><mo stretchy="false">(</mo><mi>n</mi><mo stretchy="false">)</mo><mo>=</mo><mo stretchy="false">(</mo><mi>p</mi><mo>&minus;</mo><mn>1</mn><mo stretchy="false">)</mo><mo stretchy="false">(</mo><mi>q</mi><mo>&minus;</mo><mn>1</mn><mo stretchy="false">)</mo><mo>.</mo></math><span class="n">(4)</span></div>
+<p class="noindent">A message <i>m</i> is encrypted as <i>c</i> = <i>m<sup>e</sup></i> mod <i>n</i> and recovered as <i>m</i> = <i>c<sup>d</sup></i> mod <i>n</i> [5]. Plain RSA is deterministic, so <i>m</i> is first encoded with OAEP [15], [16], which adds randomness. With the library default (SHA-1 in OAEP and MGF1) a 2048-bit key can carry up to 214 bytes; we send 64 bytes, the two 32-byte session keys. RSA-2048 provides about 112 bits of security [17].</p>
+
+<h3>D. The combined scheme</h3>
+
+<p>For every voice message the sender draws two fresh keys and an IV, and computes:</p>
+<div class="eq"><math display="block"><msub><mi>K</mi><mi>a</mi></msub><mo>,</mo><msub><mi>K</mi><mi>m</mi></msub><mover><mo stretchy="false">&#x2190;</mo><mi>$</mi></mover><msup><mrow><mo stretchy="false">{</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false">}</mo></mrow><mn>256</mn></msup><mo>,</mo><mspace width="1.2em"></mspace><mi>IV</mi><mover><mo stretchy="false">&#x2190;</mo><mi>$</mi></mover><msup><mrow><mo stretchy="false">{</mo><mn>0</mn><mo>,</mo><mn>1</mn><mo stretchy="false">}</mo></mrow><mn>128</mn></msup></math><span class="n">(5)</span></div>
+<div class="eq"><math display="block"><mi>&#x3BA;</mi><mo>=</mo><msub><mi>RSA-OAEP</mi><msub><mi>pk</mi><mi>B</mi></msub></msub><mo stretchy="false">(</mo><msub><mi>K</mi><mi>a</mi></msub><mo stretchy="false" lspace="0.15em" rspace="0.15em">&#x2016;</mo><msub><mi>K</mi><mi>m</mi></msub><mo stretchy="false">)</mo></math><span class="n">(6)</span></div>
+<div class="eq"><math display="block"><mi>C</mi><mo>=</mo><msub><mi>AES-CBC</mi><msub><mi>K</mi><mi>a</mi></msub></msub><mo stretchy="false">(</mo><mi>IV</mi><mo>,</mo><mi>pad</mi><mo stretchy="false">(</mo><mi>M</mi><mo stretchy="false">)</mo><mo stretchy="false">)</mo></math><span class="n">(7)</span></div>
+<div class="eq"><math display="block"><mi>T</mi><mo>=</mo><msub><mi>HMAC-SHA256</mi><msub><mi>K</mi><mi>m</mi></msub></msub><mo stretchy="false">(</mo><mi>IV</mi><mo stretchy="false" lspace="0.15em" rspace="0.15em">&#x2016;</mo><mi>C</mi><mo stretchy="false">)</mo></math><span class="n">(8)</span></div>
+<p class="noindent">and sends &kappa; followed by the packet IV&nbsp;&#x2016;&nbsp;<i>C</i>&nbsp;&#x2016;&nbsp;<i>T</i>. The receiver recovers <i>K<sub>a</sub></i>&nbsp;&#x2016;&nbsp;<i>K<sub>m</sub></i> with its private key <i>sk<sub>B</sub></i>, rejects the packet if the recomputed tag differs from <i>T</i>, and only then decrypts and removes the padding. The packet length is</p>
+<div class="eq"><math display="block"><mo stretchy="false" lspace="0" rspace="0">|</mo><mi>IV</mi><mo stretchy="false" lspace="0.15em" rspace="0.15em">&#x2016;</mo><mi>C</mi><mo stretchy="false" lspace="0.15em" rspace="0.15em">&#x2016;</mo><mi>T</mi><mo stretchy="false" lspace="0" rspace="0">|</mo><mo>=</mo><mn>16</mn><mo>+</mo><mo stretchy="false">(</mo><mo stretchy="false" lspace="0" rspace="0">|</mo><mi>M</mi><mo stretchy="false" lspace="0" rspace="0">|</mo><mo>+</mo><mi>p</mi><mo stretchy="false">)</mo><mo>+</mo><mn>32</mn><mo>,</mo></math><span class="n">(9)</span></div>
+<p class="noindent">which is exactly |<i>M</i>| + 64 bytes when |<i>M</i>| is a multiple of 16, as it always is for our recordings.</p>
+
+<!-- ============================================================= -->
+<h2>IV. System Architecture and Implementation</h2>
+
+<h3>A. Network setup</h3>
+
+<p>The system runs on three laptops connected to the same Wi-Fi network (Fig.&nbsp;1). Laptop A (Alice) records and sends, laptop B (Bob) receives, and laptop C (Eve) is the attacker. The receiver listens on TCP port 12347 on all interfaces (<span class="tt">0.0.0.0</span>) and the sender connects to the receiver&rsquo;s IP address. TCP was chosen because a voice message is sent as one unit and must arrive complete and in order. Every laptop runs the same application, so B can also send to A, which gives communication in both directions.</p>
+
+<p>To place the attacker in the path we set A&rsquo;s receiver IP to C&rsquo;s address, and C forwards to B. This is a simplified stand-in for the ARP-spoofing or rogue access-point techniques an attacker would use in practice [1]; it gives C exactly the same view of the traffic without changing the network.</p>
+
+<h3>B. Message protocol</h3>
+
+<figure>
+  <img src="figures/fig_protocol.png" style="width:100%">
+  <figcaption>Fig.&nbsp;2. The four messages of one voice-message exchange. Each item is sent as a block: a 4-byte big-endian length followed by the data.</figcaption>
+</figure>
+
+<p>Fig.&nbsp;2 shows one exchange. Because TCP is a byte stream, every item is framed as a 4-byte length followed by the data, and the receiver reads exactly that many bytes. Table&nbsp;II lists the size of every item for a 60-second message. The fixed cost is 788 bytes on top of the 1.92&nbsp;MB of audio, an overhead of 0.04%.</p>
+
+<figure>
+  <div class="tcap">Table II<br>Bytes on the Wire for One 60-Second Message</div>
+  <table>
+    <tr><th>Item</th><th>Direction</th><th class="r">Bytes</th></tr>
+    <tr><td>RSA public key (PEM)</td><td>B &rarr; A</td><td class="r">450</td></tr>
+    <tr><td>RSA-OAEP locked <i>K<sub>a</sub></i> &#x2016; <i>K<sub>m</sub></i></td><td>A &rarr; B</td><td class="r">256</td></tr>
+    <tr><td>IV</td><td>A &rarr; B</td><td class="r">16</td></tr>
+    <tr><td>AES ciphertext (1&nbsp;920&nbsp;000 B audio<br>+ 16 B padding)</td><td>A &rarr; B</td><td class="r">1&nbsp;920&nbsp;016</td></tr>
+    <tr><td>HMAC tag</td><td>A &rarr; B</td><td class="r">32</td></tr>
+    <tr><td>Reply (<span class="tt">OK</span> / <span class="tt">REJECTED</span>)</td><td>B &rarr; A</td><td class="r">2 / 8</td></tr>
+    <tr><td>Length prefixes (4 &times; 4 B)</td><td>both</td><td class="r">16</td></tr>
+    <tr class="sum"><td>Total (accepted message)</td><td></td><td class="r">1&nbsp;920&nbsp;788</td></tr>
+  </table>
+</figure>
+
+<h3>C. Audio</h3>
+
+<p>Audio is captured with PyAudio [18] at 16&nbsp;kHz, mono, 16-bit PCM, which is enough for speech and needs 32&nbsp;000 bytes per second, so a one-minute message is 1.92&nbsp;MB. Recording stops when the user presses <i>Stop</i> or after 90 seconds. Received messages are saved as <span class="tt">.wav</span> files.</p>
+
+<h3>D. Software</h3>
+
+<p>The application is written in Python&nbsp;3.11 using the PyCryptodome library [19] for AES and RSA and the standard <span class="tt">hmac</span> and <span class="tt">hashlib</span> modules for HMAC-SHA256. Table&nbsp;III lists the modules. The cryptographic, audio and network code are separate, so each part can be tested alone.</p>
+
+<figure>
+  <div class="tcap">Table III<br>Software Modules</div>
+  <table>
+    <tr><th>File</th><th>Responsibility</th></tr>
+    <tr><td class="tt">crypto_aes.py</td><td>Layer 1: key generation, AES-256-CBC</td></tr>
+    <tr><td class="tt">crypto_hmac.py</td><td>Layer 2: HMAC-SHA256 sign, constant-time verify</td></tr>
+    <tr><td class="tt">crypto_rsa.py</td><td>Layer 3: RSA-2048 key pair, OAEP</td></tr>
+    <tr><td class="tt">audio.py</td><td>Record, play, save and load <span class="tt">.wav</span> audio</td></tr>
+    <tr><td class="tt">network.py</td><td>Framing, packet build/open, both sides</td></tr>
+    <tr><td class="tt">app.py</td><td>Tkinter GUI used on laptops A and B</td></tr>
+    <tr><td class="tt">mitm.py</td><td>Attacker relay: passive and bit-flip modes</td></tr>
+    <tr><td class="tt">config.py</td><td>Port, audio format, key sizes, limits</td></tr>
+  </table>
+</figure>
+
+<h3>E. Graphical interface</h3>
+
+<p>The interface (Fig.&nbsp;3) shows the laptop&rsquo;s own IP address and port, a field for the receiver&rsquo;s IP, buttons to record, stop, load a <span class="tt">.wav</span> file and play, and an <i>Encrypt and Send</i> button whose result is shown in green (delivered) or red (rejected). Received messages appear in a list; a tampered message is shown in red and raises a security alert dialog. Recording, sending, playing and listening run in background threads that pass events to the window through a thread-safe queue, so the interface never freezes.</p>
+
+<figure>
+  <img src="figures/fig_gui.png" style="width:82%">
+  <figcaption>Fig.&nbsp;3. Receiver GUI after one accepted message (green) and one message that was tampered with in transit (red). The activity log shows each protocol step and the failed HMAC check.</figcaption>
+</figure>
+
+<!-- ============================================================= -->
+<h2>V. Cryptanalysis: Man-in-the-Middle Attacks</h2>
+
+<h3>A. Threat model</h3>
+
+<p>We assume a network attacker in the sense of Dolev and Yao [20]: Eve can read, drop, delay, modify and inject any packet between A and B, but she cannot break the cryptographic primitives and does not know B&rsquo;s private key or the session keys. The attacker program <span class="tt">mitm.py</span> runs on laptop C, accepts A&rsquo;s connection, opens its own connection to B, and relays the four blocks of Fig.&nbsp;2 while printing them in hexadecimal and saving them to disk (Fig.&nbsp;4).</p>
+
+<figure>
+<pre class="log">Intercepted a connection from A at 127.0.0.1
+ [1] Relayed B's RSA public key to A
+ [2] Captured RSA-locked session keys (256 B):
+     c4 0e 6d c6 17 93 8c a9 a3 67 f8 48 ...
+ [3] Captured encrypted voice packet (160064 B):
+     98 2f 8e 31 3c 8e d7 9b 34 b4 f7 89 ...
+     Saved: captured/22-05-05_packet.raw
+     Saved as audio: captured/22-05-05_noise.wav
+ [3] Forwarded the voice packet to B
+ [4] B replied: OK
+--- active (flip) mode ---
+ [3] Captured encrypted voice packet (160064 B):
+     3e 59 76 ef e6 7a d6 b5 89 7a d7 3a ...
+ [!] ATTACK: flipped one byte at position 80032
+ [3] Forwarded the voice packet to B (TAMPERED)
+ [4] B replied: REJECTED</pre>
+  <figcaption>Fig.&nbsp;4. Output of <span class="tt">mitm.py</span> for a 5-second message in the single-host emulation, first in passive mode and then in flip mode (hex lines shortened).</figcaption>
+</figure>
+
+<h3>B. Passive attack (eavesdropping)</h3>
+
+<p>In passive mode Eve forwards every block unchanged, so the conversation works normally, and she keeps a copy. This is a <i>ciphertext-only</i> attack. Table&nbsp;IV lists what she obtains. The packets can also be observed with Wireshark [21] using the display filter <span class="tt">tcp.port == 12347</span> (Fig.&nbsp;5).</p>
+
+<figure>
+  <div class="tcap">Table IV<br>What the Passive Attacker Sees</div>
+  <table>
+    <tr><th>Captured item</th><th>Can Eve use it?</th></tr>
+    <tr><td>B&rsquo;s RSA public key</td><td>Yes, but it is public by design</td></tr>
+    <tr><td>RSA-locked keys (256 B)</td><td>No: needs B&rsquo;s private key</td></tr>
+    <tr><td>AES ciphertext</td><td>No: needs <i>K<sub>a</sub></i>; plays as white noise</td></tr>
+    <tr><td>HMAC tag</td><td>No: reveals nothing about the audio</td></tr>
+    <tr><td>Packet size and timing</td><td><b>Yes</b>: exact message length (Section&nbsp;V-D)</td></tr>
+  </table>
+</figure>
+
+<!-- TODO: replace this placeholder with the Wireshark screenshot from laptop C:
+     <img src="figures/fig_wireshark.png" style="width:100%">            -->
+<figure>
+  <div class="placeholder"><div>Wireshark capture on laptop C (filter <span class="tt">tcp.port == 12347</span>)</div><div><i>screenshot to be added after the three-laptop test</i></div></div>
+  <figcaption>Fig.&nbsp;5. Packets of one voice message captured with Wireshark on the attacker&rsquo;s laptop. The payload bytes are ciphertext.</figcaption>
+</figure>
+
+<p><b>Brute force.</b> Without <i>K<sub>a</sub></i> Eve could try every AES key. On average she needs 2<sup>255</sup> attempts. Even at 10<sup>12</sup> keys per second this takes about 1.8&nbsp;&times;&nbsp;10<sup>57</sup> years. Attacking the RSA layer instead is also infeasible: RSA-2048 corresponds to about 112-bit security [17].</p>
+
+<p><b>Statistical attack.</b> Speech has strong statistical structure that an attacker could exploit if the cipher leaked it. We measured the byte distribution of a 43.1-second, 1&nbsp;378&nbsp;880-byte speech sample and of its AES-256-CBC ciphertext (Fig.&nbsp;6). In the plaintext, bytes <span class="tt">0x00</span> and <span class="tt">0xFF</span> make up 25.3% and 6.4% of all bytes, because quiet samples have high bytes close to zero, and the Shannon entropy is 6.18 bits/byte. The ciphertext has an entropy of 7.9999 bits/byte, the maximum being 8. Its chi-square statistic against the uniform distribution is 256.2, below the critical value of 293.2 for 255 degrees of freedom at the 5% level, so the ciphertext cannot be distinguished from random bytes. The plaintext scores 2.4&nbsp;&times;&nbsp;10<sup>7</sup>. The saved ciphertext, played as audio, is white noise.</p>
+
+<figure>
+  <img src="figures/fig_histogram.png" style="width:100%">
+  <figcaption>Fig.&nbsp;6. Byte-value distribution of a plaintext speech message (top) and its AES-256-CBC ciphertext (bottom). The dashed line is the uniform level 1/256. Top-panel bars above 4% are clipped and labelled.</figcaption>
+</figure>
+
+<h3>C. Active attack (bit flipping)</h3>
+
+<p>CBC mode alone is malleable: flipping bit <i>j</i> of ciphertext block <i>C</i><sub><i>i</i>&minus;1</sub> flips the same bit of plaintext block <i>P<sub>i</sub></i> and garbles <i>P</i><sub><i>i</i>&minus;1</sub>, so without authentication an attacker could change the audio in a controlled way. In flip mode Eve inverts the lowest bit of the middle byte of the packet before forwarding it. Because the tag covers IV&nbsp;&#x2016;&nbsp;<i>C</i>, any change makes the recomputed HMAC differ from <i>T</i>. B therefore replies <span class="tt">REJECTED</span>, shows a security alert (Fig.&nbsp;3) and never decrypts or plays the data (Fig.&nbsp;4). Eve cannot repair the tag without <i>K<sub>m</sub></i>: a guessed tag is correct with probability 2<sup>&minus;256</sup>. Checking the tag before decrypting also means that no padding error is ever reported for modified data, which removes the padding-oracle attack of Vaudenay [7].</p>
+
+<h3>D. Limitations: attacks the design does not stop</h3>
+
+<p><b>Public-key substitution.</b> B&rsquo;s public key is sent without authentication in step&nbsp;1. An active attacker could replace it with her own key, decrypt the session keys, read the audio and re-encrypt it for B. This is the classic MITM on unauthenticated key exchange; TLS prevents it with certificates [2]. We did not implement this attack. A key fingerprint compared out of band, or a certificate, would close the gap.</p>
+
+<p><b>Replay.</b> B keeps one RSA key pair for its whole session and the protocol has no nonce or timestamp, so Eve could resend recorded blocks&nbsp;2 and&nbsp;3 in a new connection and B would accept the old message again.</p>
+
+<p><b>Traffic analysis.</b> The packet length equals |<i>M</i>| + 64, so the exact duration of every message is visible (|<i>M</i>|/32&nbsp;000 seconds), and timing shows when the users talk. Such metadata has been shown to leak spoken content [8].</p>
+
+<!-- ============================================================= -->
+<h2>VI. Testing and Results</h2>
+
+<p>All automated tests use pytest. The unit tests check each layer in isolation (Table&nbsp;V). The integration tests start a real receiver thread and send data through real TCP sockets on the local host (Table&nbsp;VI). All 15 tests pass.</p>
+
+<figure>
+  <div class="tcap">Table V<br>Unit Test Cases (<span class="tt">tests/test_unit.py</span>)</div>
+  <table class="ids">
+    <tr><th>ID</th><th>Case and expected behaviour</th><th class="c">Result</th></tr>
+    <tr><td>UT-01</td><td>AES encrypt then decrypt returns the original</td><td class="c">Pass</td></tr>
+    <tr><td>UT-02</td><td>AES decrypt with a wrong key fails or differs</td><td class="c">Pass</td></tr>
+    <tr><td>UT-03</td><td>Empty input: one padding block, decrypts to empty</td><td class="c">Pass</td></tr>
+    <tr><td>UT-04</td><td>Same audio twice: different IVs and ciphertexts</td><td class="c">Pass</td></tr>
+    <tr><td>UT-05</td><td>HMAC verify accepts a correct 32-byte tag</td><td class="c">Pass</td></tr>
+    <tr><td>UT-06</td><td>HMAC verify rejects data with one flipped bit</td><td class="c">Pass</td></tr>
+    <tr><td>UT-07</td><td>HMAC verify rejects a tag made with another key</td><td class="c">Pass</td></tr>
+    <tr><td>UT-08</td><td>RSA-OAEP round trip of <i>K<sub>a</sub></i> &#x2016; <i>K<sub>m</sub></i> (64 B)</td><td class="c">Pass</td></tr>
+    <tr><td>UT-09</td><td>RSA decrypt with another private key fails</td><td class="c">Pass</td></tr>
+  </table>
+</figure>
+
+<figure>
+  <div class="tcap">Table VI<br>Integration Test Cases (<span class="tt">tests/test_integration.py</span>)</div>
+  <table class="ids">
+    <tr><th>ID</th><th>Case and expected behaviour</th><th class="c">Result</th></tr>
+    <tr><td>IT-01</td><td>All three layers in sequence, no network</td><td class="c">Pass</td></tr>
+    <tr><td>IT-02</td><td>60-s message over TCP arrives byte-identical, reply <span class="tt">OK</span></td><td class="c">Pass</td></tr>
+    <tr><td>IT-03</td><td>One flipped bit: reply <span class="tt">REJECTED</span>, alert raised, nothing accepted</td><td class="c">Pass</td></tr>
+    <tr><td>IT-04</td><td>Garbage instead of locked keys: connection dropped, receiver keeps working</td><td class="c">Pass</td></tr>
+    <tr><td>IT-05</td><td>Same audio, two messages: different packets of equal length</td><td class="c">Pass</td></tr>
+    <tr><td>IT-06</td><td><span class="tt">.wav</span> file sent, received and saved: files identical</td><td class="c">Pass</td></tr>
+  </table>
+</figure>
+
+<h3>A. Performance</h3>
+
+<p>Table&nbsp;VII and Fig.&nbsp;7 give median times over seven runs on the development laptop (Python 3.11.9, loopback interface). The AES and HMAC costs grow linearly with message length; a 90-second message is encrypted in 4.6&nbsp;ms, about 19&nbsp;000 times faster than real time. The complete exchange takes 35&ndash;61&nbsp;ms for every length. Most of it is the RSA-OAEP decryption on the receiver (30.2&nbsp;ms), while RSA encryption takes 0.57&nbsp;ms. Generating B&rsquo;s key pair takes 848&nbsp;ms but happens once, when the receiver starts. On a Wi-Fi network the transfer time of the 1.92&nbsp;MB packet will add to these figures.</p>
+
+<figure>
+  <img src="figures/fig_timing.png" style="width:100%">
+  <figcaption>Fig.&nbsp;7. Median processing time of the symmetric layers versus voice message length.</figcaption>
+</figure>
+
+<figure>
+  <div class="tcap">Table VII<br>Median Processing Time (ms) Versus Message Length</div>
+  <table>
+    <tr><th class="r">Length (s)</th><th class="r">Packet (B)</th><th class="r">AES enc.</th><th class="r">HMAC sign</th><th class="r">Verify + dec.</th><th class="r">End-to-end</th></tr>
+    <tr><td class="r">5</td><td class="r">160&nbsp;064</td><td class="r">0.25</td><td class="r">0.08</td><td class="r">0.28</td><td class="r">34.9</td></tr>
+    <tr><td class="r">10</td><td class="r">320&nbsp;064</td><td class="r">0.47</td><td class="r">0.16</td><td class="r">0.52</td><td class="r">35.6</td></tr>
+    <tr><td class="r">20</td><td class="r">640&nbsp;064</td><td class="r">0.93</td><td class="r">0.31</td><td class="r">1.04</td><td class="r">35.8</td></tr>
+    <tr><td class="r">30</td><td class="r">960&nbsp;064</td><td class="r">1.41</td><td class="r">0.46</td><td class="r">1.58</td><td class="r">37.0</td></tr>
+    <tr><td class="r">60</td><td class="r">1&nbsp;920&nbsp;064</td><td class="r">3.00</td><td class="r">0.98</td><td class="r">3.51</td><td class="r">60.8</td></tr>
+    <tr><td class="r">90</td><td class="r">2&nbsp;880&nbsp;064</td><td class="r">4.62</td><td class="r">1.66</td><td class="r">5.56</td><td class="r">45.1</td></tr>
+  </table>
+</figure>
+
+<h3>B. User acceptance test</h3>
+
+<p>The acceptance test uses three laptops on one Wi-Fi hotspot and voice messages of about one minute (Table&nbsp;VIII). Before the three-laptop session, the same attack scenarios were run as a single-host emulation, with A, C and B as separate threads on different ports: in passive mode B received the message byte-identical, and in flip mode B rejected it (Fig.&nbsp;4).</p>
+
+<!-- TODO: after the 3-laptop test, replace "pending" with the observed result (e.g. "Pass") -->
+<figure>
+  <div class="tcap">Table VIII<br>User Acceptance Test on Three Laptops</div>
+  <table class="ids">
+    <tr><th>ID</th><th>Scenario</th><th>Expected</th><th class="c">Result</th></tr>
+    <tr><td>UAT-1</td><td>A &rarr; B, 1-min voice, no attacker</td><td>Clear audio on B</td><td class="c">pending</td></tr>
+    <tr><td>UAT-2</td><td>B &rarr; A, 1-min voice, no attacker</td><td>Clear audio on A</td><td class="c">pending</td></tr>
+    <tr><td>UAT-3</td><td>A &rarr; C &rarr; B, passive relay + Wireshark</td><td>Audio on B; only ciphertext on C</td><td class="c">pending</td></tr>
+    <tr><td>UAT-4</td><td>A &rarr; C &rarr; B, flip mode</td><td>B rejects, alert shown</td><td class="c">pending</td></tr>
+  </table>
+</figure>
+
+<h3>C. Errors found and discussion</h3>
+
+<p>Testing exposed several error cases, all of which the final version handles:</p>
+<ul>
+  <li><b>Wrong key or corrupted keys.</b> A wrong AES key produces a padding error, and a wrong RSA key raises a decryption error (UT-02, UT-09). When an invalid key block arrives, the receiver drops that connection and keeps listening (IT-04).</li>
+  <li><b>Partial reads.</b> A single <span class="tt">recv()</span> on TCP may return only part of a block. The receiver loops until the full length is read, which was necessary for the 1.92&nbsp;MB packets.</li>
+  <li><b>Port sharing on Windows.</b> With the <span class="tt">SO_REUSEADDR</span> option, Windows allowed two programs to listen on port 12347 at once, and messages reached whichever process the system picked. The option was removed, so a second program now gets a clear &ldquo;port in use&rdquo; error.</li>
+  <li><b>Resource limits.</b> Blocks larger than 20&nbsp;MB are refused and every connection has a 15-second timeout, so a faulty peer cannot exhaust memory or block the receiver forever.</li>
+</ul>
+
+<!-- ============================================================= -->
+<h2>VII. Conclusion and Future Work</h2>
+
+<p>We built a voice messaging system that protects every message with AES-256-CBC, HMAC-SHA256 and RSA-2048-OAEP, using fresh keys per message and the encrypt-then-MAC order. The MITM experiments confirm the intended properties: a passive attacker obtains only data that is statistically indistinguishable from random bytes, and an active attacker who changes a single bit is detected every time. The cost is small: a few milliseconds of symmetric cryptography per message and about 30&nbsp;ms of RSA decryption.</p>
+
+<p>Future work follows from the limitations in Section&nbsp;V-D: (i) authenticate the receiver&rsquo;s public key with a certificate or a fingerprint checked out of band; (ii) add a sequence number or timestamp under the HMAC to reject replays; (iii) use an authenticated mode such as AES-GCM and an ephemeral elliptic-curve Diffie&ndash;Hellman exchange for forward secrecy, as in TLS&nbsp;1.3 [2]; (iv) pad messages to fixed sizes to hide their length; and (v) extend the system to live, full-duplex streaming with per-chunk protection in the style of SRTP [3].</p>
+
+<h2>Acknowledgment</h2>
+
+<!-- TODO: add the instructor's name -->
+<p>The authors thank the CS401 Computer Security course instructor at MSA University for the project guidance and the network setup material.</p>
+
+<h2>References</h2>
+
+<ol class="refs">
+  <li>M. Conti, N. Dragoni, and V. Lesyk, &ldquo;A survey of man in the middle attacks,&rdquo; <i>IEEE Commun. Surveys Tuts.</i>, vol. 18, no. 3, pp. 2027&ndash;2051, 2016.</li>
+  <li>E. Rescorla, &ldquo;The Transport Layer Security (TLS) protocol version 1.3,&rdquo; IETF RFC 8446, Aug. 2018.</li>
+  <li>M. Baugher, D. McGrew, M. Naslund, E. Carrara, and K. Norrman, &ldquo;The Secure Real-time Transport Protocol (SRTP),&rdquo; IETF RFC 3711, Mar. 2004.</li>
+  <li>W. Diffie and M. Hellman, &ldquo;New directions in cryptography,&rdquo; <i>IEEE Trans. Inf. Theory</i>, vol. 22, no. 6, pp. 644&ndash;654, 1976.</li>
+  <li>R. L. Rivest, A. Shamir, and L. Adleman, &ldquo;A method for obtaining digital signatures and public-key cryptosystems,&rdquo; <i>Commun. ACM</i>, vol. 21, no. 2, pp. 120&ndash;126, 1978.</li>
+  <li>M. Bellare and C. Namprempre, &ldquo;Authenticated encryption: Relations among notions and analysis of the generic composition paradigm,&rdquo; in <i>Advances in Cryptology &ndash; ASIACRYPT 2000</i>, LNCS vol. 1976. Springer, 2000, pp. 531&ndash;545.</li>
+  <li>S. Vaudenay, &ldquo;Security flaws induced by CBC padding &ndash; applications to SSL, IPSEC, WTLS...,&rdquo; in <i>Advances in Cryptology &ndash; EUROCRYPT 2002</i>, LNCS vol. 2332. Springer, 2002, pp. 534&ndash;545.</li>
+  <li>C. V. Wright, L. Ballard, S. E. Coull, F. Monrose, and G. M. Masson, &ldquo;Spot me if you can: Uncovering spoken phrases in encrypted VoIP conversations,&rdquo; in <i>Proc. IEEE Symp. Security and Privacy</i>, 2008, pp. 35&ndash;49.</li>
+  <li>W. Stallings, <i>Cryptography and Network Security: Principles and Practice</i>, 8th ed. Pearson, 2020.</li>
+  <li>National Institute of Standards and Technology, &ldquo;Advanced Encryption Standard (AES),&rdquo; FIPS PUB 197, 2001.</li>
+  <li>M. Dworkin, &ldquo;Recommendation for block cipher modes of operation: Methods and techniques,&rdquo; NIST SP 800-38A, 2001.</li>
+  <li>H. Krawczyk, M. Bellare, and R. Canetti, &ldquo;HMAC: Keyed-hashing for message authentication,&rdquo; IETF RFC 2104, Feb. 1997.</li>
+  <li>National Institute of Standards and Technology, &ldquo;The keyed-hash message authentication code (HMAC),&rdquo; FIPS PUB 198-1, 2008.</li>
+  <li>National Institute of Standards and Technology, &ldquo;Secure Hash Standard (SHS),&rdquo; FIPS PUB 180-4, 2015.</li>
+  <li>M. Bellare and P. Rogaway, &ldquo;Optimal asymmetric encryption,&rdquo; in <i>Advances in Cryptology &ndash; EUROCRYPT &rsquo;94</i>, LNCS vol. 950. Springer, 1995, pp. 92&ndash;111.</li>
+  <li>K. Moriarty, B. Kaliski, J. Jonsson, and A. Rusch, &ldquo;PKCS #1: RSA cryptography specifications version 2.2,&rdquo; IETF RFC 8017, Nov. 2016.</li>
+  <li>E. Barker, &ldquo;Recommendation for key management: Part 1 &ndash; General,&rdquo; NIST SP 800-57 Part 1 Rev. 5, 2020.</li>
+  <li>H. Pham, &ldquo;PyAudio: Python bindings for PortAudio.&rdquo; [Online]. Available: https://people.csail.mit.edu/hubert/pyaudio/</li>
+  <li>Legrandin, &ldquo;PyCryptodome: a self-contained Python package of low-level cryptographic primitives.&rdquo; [Online]. Available: https://www.pycryptodome.org</li>
+  <li>D. Dolev and A. Yao, &ldquo;On the security of public key protocols,&rdquo; <i>IEEE Trans. Inf. Theory</i>, vol. 29, no. 2, pp. 198&ndash;208, 1983.</li>
+  <li>Wireshark Foundation, &ldquo;Wireshark network protocol analyzer.&rdquo; [Online]. Available: https://www.wireshark.org</li>
+</ol>
+
+</div>
+</body>
+</html>

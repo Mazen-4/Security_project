@@ -1,27 +1,32 @@
 # hacker_app.py
 # LAPTOP C - the attacker's console (a window, not a command line).
 #
-# This is "Eve". It runs a real man-in-the-middle attack on the Secure Voice
-# Messenger WITHOUT Laptop A ever being told about C:
+# This is "Eve". The attack here is deliberately SIMPLE and easy to explain:
 #
-#   1. Scan the Wi-Fi for the other laptops.
-#   2. Pick the victim SENDER (A) and the victim RECEIVER (B).
-#   3. "Get in the middle": C poisons A's and B's ARP tables (arp_mitm.py), so A's
-#      traffic - still addressed to B's real IP - is diverted to C and relayed on.
-#   4. Watch every captured block appear in the feed:
-#         PASSIVE  -> we see only AES noise (confidentiality holds).
-#         ACTIVE   -> flip one byte, B's HMAC rejects it (integrity holds).
+#   1. Eve is GIVEN the IP addresses. On laptop A, the user types THIS laptop's
+#      IP as the destination - so A thinks Eve is the receiver B.
+#   2. Eve "Starts listening" and plays the role of the receiver: she does the
+#      RSA handshake with A, so A locks the AES key with EVE'S public key and
+#      Eve can open it.
+#   3. For every captured voice message Eve can:
+#         - Play it encrypted         -> just static (what a wire-tap would hear).
+#         - Decrypt & hear it         -> the REAL voice (she has the AES key!).
+#                                        This shows secrecy is lost when the key
+#                                        exchange does not check who B really is.
+#   4. Eve then FORWARDS the message to the real receiver B and picks:
+#         - PASSIVE -> forward untouched            -> B accepts  ("OK").
+#         - ACTIVE  -> change it first, then forward -> B rejects ("REJECTED"),
+#                      because Eve cannot forge the HMAC (she has no shared key).
 #
-# If the hotspot blocks ARP spoofing (some do), use "Localhost lab" for a
-# guaranteed, identical-looking demo on this one laptop.
+# There is NO ARP spoofing / WinDivert here any more - Eve is simply given the
+# addresses and acts as the receiver, which keeps the demo short and clear.
 #
-# Run (in an Administrator terminal):   python hacker_app.py
+# Run:   python hacker_app.py
 #
 # Same threading idea as app.py: slow jobs run in background threads and drop
 # "events" into a queue; the window reads that queue every 100 ms.
 
-import math
-import struct
+import socket
 import threading
 import queue
 import time
@@ -29,9 +34,7 @@ import time
 import customtkinter as ctk
 
 import config
-import network
-import arp_mitm
-from mitm_core import MitmProxy
+import mitm_core
 from audio import play_audio, load_wav
 
 
@@ -40,38 +43,22 @@ from audio import play_audio, load_wav
 # ===================================================================
 events = queue.Queue()
 
-selected_a = None            # victim SENDER ip
-selected_b = None            # victim RECEIVER ip
-known_hosts = {}             # ip -> mac, as discovered by the scan
+receiver = None              # mitm_core.AttackerReceiver (None = not listening)
+attack_active = False        # False = passive (forward untouched), True = active (tamper)
+attack_technique = "Flip one byte"   # which active attack to use (see mitm_core.ACTIVE_ATTACKS)
 
-attack_active = False        # False = passive (watch only), True = active (tamper)
-mode = None                  # None / "real" / "local"
+captures = {}                # capture_id -> dict(sender_ip, aes_key, packet, noise_path)
+next_id = [1]                # a tiny counter in a list so inner functions can change it
 
-spoofer = None               # arp_mitm.ArpSpoofer
-redirect = None              # arp_mitm.TransparentRedirect
-proxy = None                 # mitm_core.MitmProxy
-
-MY_IP = arp_mitm.get_my_ip()
-_original_port = config.PORT # saved so localhost lab can restore it
-
-
-# ===================================================================
-# Callbacks handed to the proxy - they ONLY put events in the queue
-# ===================================================================
-def on_log(text):
-    events.put(("log", text))
-
-
-def on_capture(kind, data, description, noise_path=None):
-    events.put(("capture", kind, bytes(data), description, noise_path))
-
-
-def on_result(reply_text, was_attack):
-    events.put(("result", reply_text, was_attack))
-
-
-def get_attack_mode():
-    return attack_active
+MY_IP = "unknown"
+try:
+    # A quick, reliable way to learn our own LAN IP: open a dummy UDP socket.
+    _s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    _s.connect(("8.8.8.8", 80))
+    MY_IP = _s.getsockname()[0]
+    _s.close()
+except Exception:
+    pass
 
 
 def start_thread(job, args=()):
@@ -79,247 +66,126 @@ def start_thread(job, args=()):
 
 
 # ===================================================================
+# Callbacks handed to mitm_core - they ONLY put events in the queue
+# ===================================================================
+def on_log(text):
+    events.put(("log", text))
+
+
+def on_capture(sender_ip, aes_key, packet):
+    # Runs in the receiver's thread. Save the capture to disk and remember it,
+    # then tell the window to draw a new card for it.
+    noise_path = mitm_core.save_capture(packet, on_log)
+    capture_id = next_id[0]
+    next_id[0] = next_id[0] + 1
+    captures[capture_id] = {
+        "sender_ip": sender_ip,
+        "aes_key": aes_key,
+        "packet": packet,
+        "noise_path": noise_path,
+    }
+    events.put(("capture", capture_id))
+
+
+# ===================================================================
 # Background jobs
 # ===================================================================
-def scan_job():
-    on_log("Scanning the local network for other devices ...")
+def listen_job():
+    global receiver
+    receiver = mitm_core.AttackerReceiver(listen_port=config.PORT,
+                                          on_capture=on_capture, on_log=on_log)
+    events.put(("listening", None))
     try:
-        arp_mitm.scan_network(on_host=lambda h: events.put(("host", h)), timeout=3)
-        events.put(("scan_done", None))
+        receiver.serve_forever()
     except Exception as error:
-        on_log("Scan failed: " + str(error))
-        events.put(("scan_done", str(error)))
+        on_log("Listener stopped: " + str(error))
+    events.put(("stopped", None))
 
 
-def preflight_job(ip_a, ip_b):
-    on_log("Pre-flight: checking whether A and B are reachable at Layer 2 ...")
-    ok, message = arp_mitm.preflight_check(ip_a, ip_b)
-    events.put(("preflight", ok, message))
+def forward_job(capture_id, tamper_it, technique, b_ip):
+    info = captures.get(capture_id)
+    if not info:
+        return
+    if not b_ip:
+        on_log("Type the real receiver B's IP before forwarding.")
+        return
 
+    packet = info["packet"]
+    if tamper_it:
+        packet = mitm_core.apply_attack(technique, info["aes_key"], packet)
+        on_log("ACTIVE [" + technique + "]: changed the message before forwarding.")
+    else:
+        on_log("PASSIVE: forwarding the message untouched.")
 
-def start_real_job(ip_a, ip_b):
-    global spoofer, redirect, proxy, mode
     try:
-        # 1. The hidden local proxy that will relay to the REAL B.
-        proxy = MitmProxy(receiver_ip=ip_b,
-                          forward_port=config.PORT,
-                          listen_port=arp_mitm.PROXY_PORT,
-                          on_log=on_log, on_capture=on_capture,
-                          on_result=on_result, get_attack_mode=get_attack_mode)
-        start_thread(proxy.serve_forever)
-        time.sleep(0.3)
-
-        # 2. WinDivert redirect: hijacked A->B traffic -> our local proxy.
-        redirect = arp_mitm.TransparentRedirect(c_ip=MY_IP, b_ip=ip_b,
-                                                victim_port=config.PORT,
-                                                on_log=on_log)
-        redirect.start()
-        time.sleep(0.3)
-
-        # 3. ARP spoof both victims so their traffic actually comes to us.
-        spoofer = arp_mitm.ArpSpoofer(ip_a=ip_a, ip_b=ip_b, on_log=on_log)
-        spoofer.start()
-
-        mode = "real"
-        events.put(("started", "real"))
-        on_log("You are now the man-in-the-middle. Waiting for A to send a voice message ...")
+        reply = mitm_core.forward_to_receiver(b_ip, config.PORT,
+                                              info["aes_key"], packet, on_log)
+        events.put(("result", capture_id, tamper_it, reply))
     except Exception as error:
-        on_log("Could not start the attack: " + str(error))
-        _teardown()
-        events.put(("start_failed", str(error)))
+        on_log("Could not reach the real receiver B: " + str(error))
 
 
-def make_test_tone(seconds):
-    # A short fake "voice" (a 440 Hz beep) so the lab needs no microphone.
-    samples = []
-    for i in range(config.SAMPLE_RATE * seconds):
-        samples.append(int(8000 * math.sin(2 * math.pi * 440 * i / config.SAMPLE_RATE)))
-    return struct.pack("<" + str(len(samples)) + "h", *samples)
-
-
-def local_lab_job():
-    # A guaranteed, network-free rehearsal: A, B and C all on this one laptop.
-    #   B listens on 12371,  C (proxy) on 12372,  A sends to 12372.
-    global proxy, mode
-    B_PORT, C_PORT = 12371, 12372
-    good, tampered = [], []
-    mode = "local"
-    events.put(("started", "local"))
+def play_encrypted_job(capture_id):
+    info = captures.get(capture_id)
+    if not info or not info["noise_path"]:
+        on_log("No saved static to play for this message.")
+        return
     try:
-        # Start receiver B
-        config.PORT = B_PORT
-        start_thread(lambda: network.listen_for_messages(
-            on_message=lambda ip, audio: good.append(audio),
-            on_tampered=lambda ip, err: tampered.append(err),
-            log=lambda text: None))
-        on_log("Localhost lab: receiver B started on port " + str(B_PORT) + " (generating RSA keys ...)")
-        time.sleep(1.8)
-
-        # Start our proxy pointing at B
-        proxy = MitmProxy(receiver_ip="127.0.0.1", forward_port=B_PORT, listen_port=C_PORT,
-                          on_log=on_log, on_capture=on_capture, on_result=on_result,
-                          get_attack_mode=lambda: _lab_attack[0])
-        start_thread(proxy.serve_forever)
-        time.sleep(0.6)
-
-        tone = make_test_tone(4)
-        config.PORT = C_PORT                 # A sends to C (it thinks C is the receiver)
-
-        # Run 1: PASSIVE
-        on_log("")
-        on_log("===== Localhost lab, run 1: PASSIVE (eavesdrop only) =====")
-        _lab_attack[0] = False
-        network.send_voice_message("127.0.0.1", tone, log=lambda text: None)
-        time.sleep(1.2)
-
-        # Run 2: ACTIVE
-        on_log("")
-        on_log("===== Localhost lab, run 2: ACTIVE (flip one byte) =====")
-        _lab_attack[0] = True
-        network.send_voice_message("127.0.0.1", tone, log=lambda text: None)
-        time.sleep(1.2)
-
-        on_log("")
-        on_log("Localhost lab finished. B accepted " + str(len(good))
-                + " message(s) and rejected " + str(len(tampered)) + " tampered one(s).")
+        on_log("Playing the ENCRYPTED message - you should hear only static.")
+        play_audio(load_wav(info["noise_path"]))
     except Exception as error:
-        on_log("Localhost lab error: " + str(error))
-    finally:
-        if proxy:
-            proxy.stop()
-            proxy = None
-        config.PORT = _original_port
-        mode = None
-        events.put(("stopped", "local"))
+        on_log("Could not play the static: " + str(error))
 
 
-_lab_attack = [False]        # tiny mutable holder for the lab's attack toggle
-
-
-def _teardown():
-    global spoofer, redirect, proxy, mode
-    if spoofer:
-        try:
-            spoofer.stop()
-        except Exception:
-            pass
-        spoofer = None
-    if redirect:
-        try:
-            redirect.stop()
-        except Exception:
-            pass
-        redirect = None
-    if proxy:
-        try:
-            proxy.stop()
-        except Exception:
-            pass
-        proxy = None
-    mode = None
-
-
-def stop_job():
-    on_log("Stopping the attack and restoring the victims' ARP caches ...")
-    _teardown()
-    events.put(("stopped", "real"))
+def decrypt_and_hear_job(capture_id):
+    info = captures.get(capture_id)
+    if not info:
+        return
+    try:
+        on_log("Decrypting with the captured AES key, then playing the REAL voice ...")
+        audio = mitm_core.decrypt_audio(info["aes_key"], info["packet"])
+        play_audio(audio)
+        on_log("That was the real message - secrecy was lost (unauthenticated key exchange).")
+    except Exception as error:
+        on_log("Could not decrypt/play: " + str(error))
 
 
 # ===================================================================
 # Button actions (main thread)
 # ===================================================================
-def on_scan_click():
-    scan_button.configure(state="disabled", text="Scanning ...")
-    for widget in hosts_list.winfo_children():
-        widget.destroy()
-    known_hosts.clear()
-    start_thread(scan_job)
+def on_start_click():
+    if receiver is not None:
+        on_log("Already listening.")
+        return
+    start_button.configure(state="disabled", text="Starting ...")
+    start_thread(listen_job)
 
 
-def choose_a(ip):
-    global selected_a
-    selected_a = ip
-    refresh_target_labels()
-
-
-def choose_b(ip):
-    global selected_b
-    selected_b = ip
-    refresh_target_labels()
+def on_stop_click():
+    global receiver
+    if receiver is not None:
+        receiver.stop()
+        receiver = None
 
 
 def on_mode_change(value):
     global attack_active
     attack_active = (value == "Active  (tamper)")
-    tag = "ACTIVE - will flip a byte and get B to REJECT" if attack_active \
-        else "PASSIVE - capture only, A and B stay unaware"
+    tag = "ACTIVE - will change the message so B REJECTS it" if attack_active \
+        else "PASSIVE - forward untouched so B ACCEPTS it"
     mode_hint.configure(text=tag, text_color=RED if attack_active else AMBER)
+    # The attack-technique menu only matters in Active mode.
+    technique_menu.configure(state="normal" if attack_active else "disabled")
 
 
-def on_preflight_click():
-    a = a_entry.get().strip() or selected_a
-    b = b_entry.get().strip() or selected_b
-    if not a or not b:
-        on_log("Pick or type both victim A and victim B first.")
-        return
-    start_thread(preflight_job, (a, b))
-
-
-def on_start_click():
-    a = a_entry.get().strip() or selected_a
-    b = b_entry.get().strip() or selected_b
-    if not a or not b:
-        on_log("Pick or type both victim A (sender) and victim B (receiver) first.")
-        return
-    if a == b:
-        on_log("A and B must be two different devices.")
-        return
-    if a == MY_IP or b == MY_IP:
-        on_log("A and B must be the OTHER laptops, not this attacker (" + MY_IP + ").")
-        return
-    start_button.configure(state="disabled", text="Getting in the middle ...")
-    start_thread(start_real_job, (a, b))
-
-
-def on_stop_click():
-    stop_button.configure(state="disabled")
-    start_thread(stop_job)
-
-
-def on_lab_click():
-    if mode is not None:
-        on_log("Stop the current attack before running the localhost lab.")
-        return
-    lab_button.configure(state="disabled", text="Lab running ...")
-    start_thread(local_lab_job)
+def on_technique_change(value):
+    global attack_technique
+    attack_technique = value
 
 
 # ===================================================================
 # Window updates
 # ===================================================================
-def refresh_target_labels():
-    a_entry.delete(0, "end")
-    if selected_a:
-        a_entry.insert(0, selected_a)
-    b_entry.delete(0, "end")
-    if selected_b:
-        b_entry.insert(0, selected_b)
-
-
-def add_host_row(ip, mac):
-    row = ctk.CTkFrame(hosts_list, fg_color=ROW_BG, corner_radius=8)
-    row.pack(fill="x", pady=3, padx=2)
-    label = ctk.CTkLabel(row, text=ip + "\n" + mac, text_color=TEXT, font=FONT_SMALL,
-                         justify="left", anchor="w")
-    label.pack(side="left", padx=(12, 6), pady=6)
-    ctk.CTkButton(row, text="as B", width=52, height=28, corner_radius=6,
-                  fg_color=PURPLE, hover_color="#7c3aed", font=FONT_SMALL_BOLD,
-                  command=lambda: choose_b(ip)).pack(side="right", padx=(4, 10))
-    ctk.CTkButton(row, text="as A", width=52, height=28, corner_radius=6,
-                  fg_color=BLUE, hover_color="#2563eb", font=FONT_SMALL_BOLD,
-                  command=lambda: choose_a(ip)).pack(side="right", padx=4)
-
-
 def add_log(text):
     log_box.configure(state="normal")
     log_box.insert("end", time.strftime("%H:%M:%S") + "   " + text + "\n")
@@ -327,60 +193,63 @@ def add_log(text):
     log_box.configure(state="disabled")
 
 
-def add_capture_row(kind, data, description, noise_path):
+def add_capture_card(capture_id):
+    info = captures[capture_id]
+    packet = info["packet"]
     empty_feed_label.pack_forget()
 
-    label_text, accent = {
-        "pubkey": ("RSA PUBLIC KEY", PURPLE),
-        "keys":   ("RSA-SEALED SESSION KEYS", AMBER),
-        "voice":  ("VOICE  -  AES-256 CIPHERTEXT", RED),
-    }.get(kind, ("DATA", TEXT_MUTED))
-
     card = ctk.CTkFrame(feed_list, fg_color=ROW_BG, corner_radius=10)
-    card.pack(fill="x", pady=4, padx=2)
+    card.pack(fill="x", pady=5, padx=2)
 
     top = ctk.CTkFrame(card, fg_color="transparent")
     top.pack(fill="x", padx=12, pady=(10, 2))
-    ctk.CTkLabel(top, text="  " + label_text + "  ", height=22, corner_radius=11,
-                 fg_color=accent, text_color="white", font=FONT_SMALL_BOLD).pack(side="left")
-    ctk.CTkLabel(top, text=str(len(data)) + " bytes", text_color=TEXT_MUTED,
-                 font=FONT_SMALL).pack(side="left", padx=10)
-    if kind == "voice" and noise_path:
-        ctk.CTkButton(top, text="hear the static", width=110, height=24, corner_radius=6,
-                      fg_color="#3a2d3f", hover_color="#4a3a50", font=FONT_SMALL_BOLD,
-                      command=lambda: start_thread(play_static, (noise_path,))).pack(side="right")
+    ctk.CTkLabel(top, text="  VOICE  -  AES-256 CIPHERTEXT  ", height=22, corner_radius=11,
+                 fg_color=RED, text_color="white", font=FONT_SMALL_BOLD).pack(side="left")
+    ctk.CTkLabel(top, text="from " + info["sender_ip"] + "   ·   " + str(len(packet)) + " bytes",
+                 text_color=TEXT_MUTED, font=FONT_SMALL).pack(side="left", padx=10)
 
-    ctk.CTkLabel(card, text=description, text_color=TEXT_MUTED, font=FONT_SMALL,
-                 justify="left", anchor="w", wraplength=440).pack(fill="x", padx=12, pady=(0, 4))
-
-    hexview = data[:32].hex(" ")
+    # First 32 bytes as hex, so you can see it really is scrambled.
+    hexview = packet[:32].hex(" ")
     ctk.CTkLabel(card, text=hexview + "  ...", text_color="#a7f3d0", font=FONT_MONO,
-                 justify="left", anchor="w", wraplength=440).pack(fill="x", padx=12, pady=(0, 10))
+                 justify="left", anchor="w", wraplength=440).pack(fill="x", padx=12, pady=(2, 8))
+
+    # Row of actions for this one message.
+    actions = ctk.CTkFrame(card, fg_color="transparent")
+    actions.pack(fill="x", padx=12, pady=(0, 10))
+
+    ctk.CTkButton(actions, text="Play encrypted (static)", height=30, corner_radius=6,
+                  fg_color="#3a2d3f", hover_color="#4a3a50", font=FONT_SMALL_BOLD,
+                  command=lambda: start_thread(play_encrypted_job, (capture_id,))
+                  ).pack(side="left", padx=(0, 6))
+    ctk.CTkButton(actions, text="Decrypt & hear", height=30, corner_radius=6,
+                  fg_color=PURPLE, hover_color="#7c3aed", font=FONT_SMALL_BOLD,
+                  command=lambda: start_thread(decrypt_and_hear_job, (capture_id,))
+                  ).pack(side="left", padx=6)
+    ctk.CTkButton(actions, text="Forward to B  ▸", height=30, corner_radius=6,
+                  fg_color=RED, hover_color=RED_HOVER, font=FONT_SMALL_BOLD,
+                  command=lambda: start_thread(
+                      forward_job,
+                      (capture_id, attack_active, attack_technique, b_entry.get().strip()))
+                  ).pack(side="right")
 
 
-def play_static(noise_path):
-    try:
-        play_audio(load_wav(noise_path))
-    except Exception as error:
-        on_log("Could not play the captured static: " + str(error))
-
-
-def add_result_row(reply_text, was_attack):
+def add_result_row(was_attack, reply_text):
     if was_attack and reply_text == "REJECTED":
-        text = "INTEGRITY HELD:  our tampering was caught - B rejected the forged audio."
+        text = "INTEGRITY HELD:  B caught the change and REJECTED the forged audio."
         color = GREEN
     elif (not was_attack) and reply_text == "OK":
-        text = "CONFIDENTIALITY HELD:  B accepted the real audio; we saw only noise, never the voice."
+        text = "DELIVERED:  B accepted the untouched audio (passive relay - B never knew)."
         color = AMBER
     elif was_attack and reply_text == "OK":
-        text = "!! B accepted a tampered message - HMAC did NOT catch it (unexpected)."
+        text = "!! B accepted a CHANGED message - HMAC did NOT catch it (unexpected)."
         color = RED
     else:
         text = "B replied: " + reply_text
         color = TEXT_MUTED
 
-    card = ctk.CTkFrame(feed_list, fg_color="#15121a", corner_radius=10, border_width=1, border_color=color)
-    card.pack(fill="x", pady=(6, 10), padx=2)
+    card = ctk.CTkFrame(feed_list, fg_color="#15121a", corner_radius=10,
+                        border_width=1, border_color=color)
+    card.pack(fill="x", pady=(2, 10), padx=2)
     ctk.CTkLabel(card, text=text, text_color=color, font=FONT_BOLD,
                  justify="left", anchor="w", wraplength=460).pack(fill="x", padx=14, pady=10)
 
@@ -396,56 +265,24 @@ def check_events():
 
         if kind == "log":
             add_log(event[1])
-
-        elif kind == "host":
-            host = event[1]
-            if host["ip"] not in known_hosts:
-                known_hosts[host["ip"]] = host["mac"]
-                add_host_row(host["ip"], host["mac"])
-
-        elif kind == "scan_done":
-            scan_button.configure(state="normal", text="Scan network")
-            if not known_hosts:
-                add_log("No other devices answered. Check you are on the hotspot, or type the IPs by hand.")
-
-        elif kind == "preflight":
-            ok, message = event[1], event[2]
-            add_log(("PRE-FLIGHT OK\n" if ok else "PRE-FLIGHT PROBLEM\n") + message)
-            preflight_label.configure(
-                text=("✓  Ready: ARP spoofing should work here" if ok
-                      else "✗  This network blocks it - use Localhost lab"),
-                text_color=(GREEN if ok else RED))
-
-        elif kind == "started":
-            if event[1] == "real":
-                start_button.configure(text="Attack running")
-                stop_button.configure(state="normal")
-                set_status("● IN THE MIDDLE", "#fecaca", "#4c1d1d")
-            else:
-                set_status("● LOCALHOST LAB", "#bfdbfe", "#1e3a5f")
-
-        elif kind == "start_failed":
-            start_button.configure(state="normal", text="Start interception")
-            set_status("● Idle", TEXT_MUTED, ROW_BG)
-
+        elif kind == "listening":
+            start_button.configure(text="Listening")
+            stop_button.configure(state="normal")
+            set_status("● ACTING AS RECEIVER", "#fecaca", "#4c1d1d")
         elif kind == "stopped":
-            start_button.configure(state="normal", text="Start interception")
+            start_button.configure(state="normal", text="Start listening  (act as receiver)")
             stop_button.configure(state="disabled")
-            lab_button.configure(state="normal", text="Localhost lab  (safe rehearsal)")
             set_status("● Idle", TEXT_MUTED, ROW_BG)
-
         elif kind == "capture":
-            _, ckind, data, description, noise_path = event
-            add_capture_row(ckind, data, description, noise_path)
-
+            add_capture_card(event[1])
         elif kind == "result":
-            add_result_row(event[1], event[2])
+            add_result_row(event[2], event[3])
 
     window.after(100, check_events)
 
 
 # ===================================================================
-# Colors and fonts (attacker theme - darker, red accent)
+# Colors and fonts (attacker theme - dark, red accent)
 # ===================================================================
 PAGE_BG    = "#0b0b10"
 HEADER_BG  = "#15121a"
@@ -465,8 +302,8 @@ ctk.set_appearance_mode("dark")
 
 window = ctk.CTk()
 window.title("MITM Console - Node C (Eve)")
-window.geometry("1180x760")
-window.minsize(1040, 680)
+window.geometry("1120x740")
+window.minsize(1000, 660)
 window.configure(fg_color=PAGE_BG)
 
 FONT_TITLE      = ctk.CTkFont("Segoe UI", 20, "bold")
@@ -496,12 +333,13 @@ def make_pill(parent, text, text_color, bg_color):
 header = ctk.CTkFrame(window, fg_color=HEADER_BG, corner_radius=0, height=86)
 header.pack(fill="x")
 ctk.CTkLabel(header, text="☠", width=50, height=50, corner_radius=12,
-             fg_color=RED, text_color="white", font=ctk.CTkFont("Segoe UI Emoji", 22)).pack(side="left", padx=(24, 14), pady=18)
+             fg_color=RED, text_color="white", font=ctk.CTkFont("Segoe UI Emoji", 22)
+             ).pack(side="left", padx=(24, 14), pady=18)
 title_box = ctk.CTkFrame(header, fg_color="transparent")
 title_box.pack(side="left")
 ctk.CTkLabel(title_box, text="Man-in-the-Middle Console  ·  Node C (Eve)",
              text_color="white", font=FONT_TITLE, anchor="w").pack(fill="x")
-ctk.CTkLabel(title_box, text="ARP spoofing  ·  transparent proxy  ·  live packet capture",
+ctk.CTkLabel(title_box, text="act as the receiver  ·  capture  ·  decrypt & hear  ·  forward",
              text_color=TEXT_MUTED, font=FONT_SMALL, anchor="w").pack(fill="x", pady=(2, 0))
 
 status_pill = make_pill(header, "● Idle", TEXT_MUTED, ROW_BG)
@@ -518,70 +356,51 @@ body.grid_rowconfigure(0, weight=1)
 left_column = ctk.CTkFrame(body, fg_color="transparent")
 left_column.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
 
-# Card: targets
-targets_card = make_card(left_column, "1 · Victims", "Scan the Wi-Fi, then pick the sender (A) and receiver (B)")
-targets_card.pack(fill="x")
+# Card: setup / addresses
+setup_card = make_card(left_column, "1 · Get in position",
+                       "On laptop A, set the destination to THIS laptop's IP (" + MY_IP + ").")
+setup_card.pack(fill="x")
 
-scan_button = ctk.CTkButton(targets_card, text="Scan network", command=on_scan_click, height=38,
-                            corner_radius=8, fg_color=BLUE, hover_color="#2563eb", font=FONT_BOLD)
-scan_button.pack(fill="x", padx=18, pady=(0, 8))
+ctk.CTkLabel(setup_card, text="Real receiver B's IP  (where you forward to)",
+             text_color=TEXT_MUTED, font=FONT_SMALL_BOLD, anchor="w").pack(fill="x", padx=18)
+b_entry = ctk.CTkEntry(setup_card, placeholder_text="e.g. 192.168.1.23", height=34,
+                       fg_color=ROW_BG, border_color=BORDER, text_color=TEXT, font=FONT_TEXT)
+b_entry.pack(fill="x", padx=18, pady=(2, 12))
 
-hosts_list = ctk.CTkScrollableFrame(targets_card, fg_color="transparent", height=150)
-hosts_list.pack(fill="x", padx=12, pady=(0, 8))
+start_button = ctk.CTkButton(setup_card, text="Start listening  (act as receiver)",
+                             command=on_start_click, height=42, corner_radius=10,
+                             fg_color=RED, hover_color=RED_HOVER,
+                             font=ctk.CTkFont("Segoe UI", 15, "bold"))
+start_button.pack(fill="x", padx=18, pady=(0, 6))
+stop_button = ctk.CTkButton(setup_card, text="Stop", command=on_stop_click, height=34,
+                            corner_radius=8, fg_color="#475569", hover_color="#334155",
+                            font=FONT_BOLD, state="disabled")
+stop_button.pack(fill="x", padx=18, pady=(0, 16))
 
-entry_row = ctk.CTkFrame(targets_card, fg_color="transparent")
-entry_row.pack(fill="x", padx=18, pady=(0, 12))
-entry_row.grid_columnconfigure(0, weight=1)
-entry_row.grid_columnconfigure(1, weight=1)
-ctk.CTkLabel(entry_row, text="Victim A (sender)", text_color=TEXT_MUTED, font=FONT_SMALL_BOLD,
-             anchor="w").grid(row=0, column=0, sticky="w")
-ctk.CTkLabel(entry_row, text="Victim B (receiver)", text_color=TEXT_MUTED, font=FONT_SMALL_BOLD,
-             anchor="w").grid(row=0, column=1, sticky="w", padx=(6, 0))
-a_entry = ctk.CTkEntry(entry_row, placeholder_text="A IP", height=34, fg_color=ROW_BG,
-                       border_color=BORDER, text_color=TEXT, font=FONT_TEXT)
-a_entry.grid(row=1, column=0, sticky="ew", padx=(0, 3), pady=4)
-b_entry = ctk.CTkEntry(entry_row, placeholder_text="B IP", height=34, fg_color=ROW_BG,
-                       border_color=BORDER, text_color=TEXT, font=FONT_TEXT)
-b_entry.grid(row=1, column=1, sticky="ew", padx=(3, 0), pady=4)
+# Card: attack mode (controls what "Forward to B" does)
+mode_card = make_card(left_column, "2 · Choose the attack",
+                      "This sets what the per-message 'Forward to B' button does.")
+mode_card.pack(fill="x", pady=(16, 0))
 
-# Card: attack control
-control_card = make_card(left_column, "2 · Attack", "Choose passive or active, run the pre-flight, then strike")
-control_card.pack(fill="x", pady=(16, 0))
-
-mode_switch = ctk.CTkSegmentedButton(control_card, values=["Passive  (listen)", "Active  (tamper)"],
+mode_switch = ctk.CTkSegmentedButton(mode_card, values=["Passive  (listen)", "Active  (tamper)"],
                                      command=on_mode_change, font=FONT_BOLD,
                                      selected_color=RED, selected_hover_color=RED_HOVER,
                                      fg_color=ROW_BG, unselected_color=ROW_BG)
 mode_switch.set("Passive  (listen)")
 mode_switch.pack(fill="x", padx=18, pady=(0, 4))
-mode_hint = ctk.CTkLabel(control_card, text="PASSIVE - capture only, A and B stay unaware",
+mode_hint = ctk.CTkLabel(mode_card, text="PASSIVE - forward untouched so B ACCEPTS it",
                          text_color=AMBER, font=FONT_SMALL, anchor="w")
-mode_hint.pack(fill="x", padx=18, pady=(0, 10))
+mode_hint.pack(fill="x", padx=18, pady=(0, 8))
 
-preflight_button = ctk.CTkButton(control_card, text="Pre-flight check  (will it work here?)",
-                                 command=on_preflight_click, height=34, corner_radius=8,
-                                 fg_color=ROW_BG, hover_color=BORDER, font=FONT_BOLD)
-preflight_button.pack(fill="x", padx=18, pady=(0, 4))
-preflight_label = ctk.CTkLabel(control_card, text="", text_color=TEXT_MUTED, font=FONT_SMALL, anchor="w")
-preflight_label.pack(fill="x", padx=18, pady=(0, 8))
-
-buttons_row = ctk.CTkFrame(control_card, fg_color="transparent")
-buttons_row.pack(fill="x", padx=18, pady=(0, 10))
-buttons_row.grid_columnconfigure(0, weight=3)
-buttons_row.grid_columnconfigure(1, weight=1)
-start_button = ctk.CTkButton(buttons_row, text="Start interception", command=on_start_click,
-                             height=44, corner_radius=10, fg_color=RED, hover_color=RED_HOVER,
-                             font=ctk.CTkFont("Segoe UI", 15, "bold"))
-start_button.grid(row=0, column=0, sticky="ew", padx=(0, 4))
-stop_button = ctk.CTkButton(buttons_row, text="Stop", command=on_stop_click, height=44,
-                            corner_radius=10, fg_color="#475569", hover_color="#334155",
-                            font=FONT_BOLD, state="disabled")
-stop_button.grid(row=0, column=1, sticky="ew", padx=(4, 0))
-
-lab_button = ctk.CTkButton(control_card, text="Localhost lab  (safe rehearsal)", command=on_lab_click,
-                           height=36, corner_radius=8, fg_color="#1e293b", hover_color="#334155",
-                           font=FONT_BOLD)
-lab_button.pack(fill="x", padx=18, pady=(0, 16))
+# When Active, pick HOW to change the message. They all end in B rejecting it.
+ctk.CTkLabel(mode_card, text="Active attack technique", text_color=TEXT_MUTED,
+             font=FONT_SMALL_BOLD, anchor="w").pack(fill="x", padx=18)
+technique_menu = ctk.CTkOptionMenu(mode_card, values=list(mitm_core.ACTIVE_ATTACKS.keys()),
+                                   command=on_technique_change, font=FONT_BOLD,
+                                   fg_color=ROW_BG, button_color=BORDER, button_hover_color=PURPLE,
+                                   state="disabled")
+technique_menu.set("Flip one byte")
+technique_menu.pack(fill="x", padx=18, pady=(2, 16))
 
 # ---- Right column: capture feed + log ----
 right_column = ctk.CTkFrame(body, fg_color="transparent")
@@ -590,11 +409,13 @@ right_column.grid_rowconfigure(0, weight=3)
 right_column.grid_rowconfigure(1, weight=2)
 right_column.grid_columnconfigure(0, weight=1)
 
-feed_card = make_card(right_column, "Captured traffic", "What crosses the wire - and what we can (and cannot) read")
+feed_card = make_card(right_column, "Captured messages",
+                      "Play it as static, decrypt & hear it, then forward it to B")
 feed_card.grid(row=0, column=0, sticky="nsew")
 feed_list = ctk.CTkScrollableFrame(feed_card, fg_color="transparent")
 feed_list.pack(fill="both", expand=True, padx=12, pady=(0, 12))
-empty_feed_label = ctk.CTkLabel(feed_list, text="Nothing captured yet - start the attack, then have A send a message",
+empty_feed_label = ctk.CTkLabel(feed_list,
+                                text="Nothing captured yet - start listening, then have A send a message",
                                 text_color=TEXT_MUTED, font=FONT_TEXT)
 empty_feed_label.pack(pady=30)
 
@@ -605,15 +426,7 @@ log_box = ctk.CTkTextbox(log_card, font=FONT_MONO, fg_color="#070509", text_colo
 log_box.pack(fill="both", expand=True, padx=18, pady=(0, 18))
 log_box.configure(state="disabled")
 
-# ---- Startup checks ----
-_report = arp_mitm.requirements_report()
-if _report:
-    add_log("Heads up - the REAL (3-laptop) attack needs these fixed first:")
-    for line in _report.splitlines():
-        add_log("  - " + line)
-    add_log("The Localhost lab works regardless, so you can still rehearse now.")
-else:
-    add_log("All set: scapy, pydivert and Administrator rights detected. Ready for the real attack.")
+add_log("Ready. Tell laptop A to send to this laptop's IP (" + MY_IP + "), then Start listening.")
 
 window.after(100, check_events)
 window.mainloop()

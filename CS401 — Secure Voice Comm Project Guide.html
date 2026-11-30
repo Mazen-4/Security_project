@@ -1,0 +1,1087 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>CS401 — Secure Voice Comm Project Guide</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #080C14;
+    --surface:   #0F1623;
+    --card:      #141D2E;
+    --border:    #1E2D44;
+    --accent:    #3B82F6;
+    --cyan:      #06B6D4;
+    --green:     #10B981;
+    --red:       #EF4444;
+    --amber:     #F59E0B;
+    --text:      #CBD5E1;
+    --text-hi:   #F1F5F9;
+    --text-lo:   #64748B;
+    --mono:      'JetBrains Mono', monospace;
+    --sans:      'Inter', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 15px;
+    line-height: 1.7;
+    min-height: 100vh;
+  }
+
+  /* NAV */
+  nav {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(8,12,20,.92);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 28px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 52px;
+    overflow-x: auto;
+  }
+  nav .brand {
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--cyan);
+    white-space: nowrap;
+    margin-right: 16px;
+    letter-spacing: .04em;
+  }
+  nav a {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text-lo);
+    text-decoration: none;
+    padding: 6px 10px;
+    border-radius: 5px;
+    white-space: nowrap;
+    transition: color .15s, background .15s;
+  }
+  nav a:hover { color: var(--text-hi); background: var(--card); }
+
+  /* LAYOUT */
+  .wrapper { max-width: 880px; margin: 0 auto; padding: 48px 28px 80px; }
+
+  /* HERO */
+  .hero {
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 36px 36px 32px;
+    margin-bottom: 48px;
+    background: linear-gradient(135deg, #0F1623 0%, #0D1A2E 100%);
+    position: relative;
+    overflow: hidden;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    top: -60px; right: -60px;
+    width: 240px; height: 240px;
+    background: radial-gradient(circle, rgba(59,130,246,.12) 0%, transparent 70%);
+    pointer-events: none;
+  }
+  .hero-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--cyan);
+    letter-spacing: .08em;
+    margin-bottom: 12px;
+  }
+  .hero h1 {
+    font-size: 26px;
+    font-weight: 700;
+    color: var(--text-hi);
+    line-height: 1.3;
+    margin-bottom: 12px;
+  }
+  .hero p { font-size: 14px; color: var(--text); max-width: 560px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+  .badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    padding: 4px 10px;
+    border-radius: 20px;
+    border: 1px solid;
+  }
+  .badge-blue  { color: var(--accent); border-color: rgba(59,130,246,.35); background: rgba(59,130,246,.07); }
+  .badge-cyan  { color: var(--cyan);   border-color: rgba(6,182,212,.35);  background: rgba(6,182,212,.07); }
+  .badge-green { color: var(--green);  border-color: rgba(16,185,129,.35); background: rgba(16,185,129,.07); }
+  .badge-amber { color: var(--amber);  border-color: rgba(245,158,11,.35); background: rgba(245,158,11,.07); }
+  .badge-red   { color: var(--red);    border-color: rgba(239,68,68,.35);  background: rgba(239,68,68,.07); }
+
+  /* SECTIONS */
+  section { margin-bottom: 52px; }
+  .sec-label {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+  }
+  h2 {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--text-hi);
+    margin-bottom: 18px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+  }
+  h3 { font-size: 15px; font-weight: 600; color: var(--text-hi); margin: 20px 0 10px; }
+  p { margin-bottom: 12px; }
+
+  /* CARDS */
+  .cards { display: grid; gap: 14px; }
+  .cards-2 { grid-template-columns: 1fr 1fr; }
+  .cards-3 { grid-template-columns: 1fr 1fr 1fr; }
+  @media(max-width:640px){ .cards-2,.cards-3 { grid-template-columns:1fr; } }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .layer-num {
+    width: 28px; height: 28px;
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .card-title { font-size: 14px; font-weight: 600; color: var(--text-hi); }
+  .card-sub   { font-size: 12px; color: var(--text-lo); margin-top: 2px; }
+  .card p { font-size: 13px; color: var(--text); margin-bottom: 0; }
+
+  /* CODE BLOCK */
+  pre {
+    background: #0A0E1A;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px 20px;
+    overflow-x: auto;
+    margin: 14px 0;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.65;
+    color: #A5D6A7;
+  }
+  .cm { color: var(--text-lo); }   /* comment */
+  .ck { color: var(--cyan); }      /* keyword */
+  .cs { color: #F48FB1; }          /* string */
+  .cn { color: var(--amber); }     /* number */
+  code {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    background: #1A2030;
+    color: var(--cyan);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
+  /* PIPELINE */
+  .pipeline {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    flex-wrap: wrap;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 20px;
+    margin: 14px 0;
+  }
+  .pipe-box {
+    background: #0F1623;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 10px 14px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-hi);
+    text-align: center;
+    white-space: nowrap;
+  }
+  .pipe-arrow {
+    color: var(--text-lo);
+    font-size: 16px;
+    padding: 0 6px;
+    flex-shrink: 0;
+  }
+  .pipe-box.l1 { border-color: rgba(59,130,246,.5); color: var(--accent); }
+  .pipe-box.l2 { border-color: rgba(6,182,212,.5);  color: var(--cyan); }
+  .pipe-box.l3 { border-color: rgba(16,185,129,.5); color: var(--green); }
+  .pipe-box.net{ border-color: rgba(245,158,11,.5); color: var(--amber); }
+  .pipe-label  { font-size: 10px; color: var(--text-lo); margin-top: 4px; display: block; }
+
+  /* STEPS */
+  .steps { display: flex; flex-direction: column; gap: 0; }
+  .step {
+    display: flex;
+    gap: 18px;
+    position: relative;
+  }
+  .step:not(:last-child) .step-line {
+    position: absolute;
+    left: 15px;
+    top: 32px;
+    bottom: 0;
+    width: 1px;
+    background: var(--border);
+  }
+  .step-num {
+    width: 32px; height: 32px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--card);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--accent);
+    flex-shrink: 0;
+    z-index: 1;
+  }
+  .step-body { padding-bottom: 28px; flex: 1; }
+  .step-body h3 { margin-top: 6px; margin-bottom: 6px; }
+  .step-body p  { font-size: 13.5px; }
+
+  /* NETWORK DIAGRAM */
+  .net-diagram {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 28px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    flex-wrap: wrap;
+    margin: 14px 0;
+  }
+  .laptop {
+    text-align: center;
+    min-width: 110px;
+  }
+  .laptop-icon {
+    width: 60px; height: 44px;
+    background: #1A2030;
+    border: 1.5px solid;
+    border-radius: 5px 5px 0 0;
+    margin: 0 auto 4px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+    position: relative;
+  }
+  .laptop-base {
+    width: 72px; height: 5px;
+    background: #1A2030;
+    border: 1.5px solid;
+    border-radius: 0 0 4px 4px;
+    margin: 0 auto 8px;
+  }
+  .laptop-label { font-family: var(--mono); font-size: 12px; font-weight: 600; }
+  .laptop-role  { font-size: 11px; color: var(--text-lo); margin-top: 2px; }
+  .net-conn {
+    flex: 1;
+    min-width: 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 0 6px;
+  }
+  .net-line {
+    width: 100%;
+    height: 2px;
+    background: linear-gradient(90deg, var(--accent), var(--cyan));
+    position: relative;
+  }
+  .net-conn-label { font-size: 10px; color: var(--text-lo); font-family: var(--mono); }
+  .mitm-pill {
+    background: rgba(239,68,68,.1);
+    border: 1px solid rgba(239,68,68,.3);
+    color: var(--red);
+    font-size: 10px;
+    font-family: var(--mono);
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 20px;
+    margin-top: 3px;
+  }
+
+  /* TABLE */
+  .tbl-wrap { overflow-x: auto; margin: 14px 0; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-lo);
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    background: #0A0E1A;
+  }
+  td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    vertical-align: top;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+  .tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    padding: 2px 7px;
+    border-radius: 4px;
+    vertical-align: middle;
+  }
+  .tag-pass { background: rgba(16,185,129,.15); color: var(--green); }
+  .tag-unit { background: rgba(59,130,246,.15);  color: var(--accent); }
+  .tag-intg { background: rgba(6,182,212,.15);   color: var(--cyan); }
+  .tag-uat  { background: rgba(245,158,11,.15);  color: var(--amber); }
+
+  /* CHECKLIST */
+  .checklist { display: flex; flex-direction: column; gap: 8px; }
+  .chk {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px 14px;
+    font-size: 13.5px;
+  }
+  .chk-box {
+    width: 18px; height: 18px;
+    border: 1.5px solid var(--border);
+    border-radius: 4px;
+    flex-shrink: 0;
+    margin-top: 2px;
+  }
+  .chk strong { color: var(--text-hi); }
+  .chk .marks {
+    margin-left: auto;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--green);
+    white-space: nowrap;
+    padding-left: 12px;
+  }
+
+  /* INFO BOX */
+  .info-box {
+    border-left: 3px solid;
+    border-radius: 0 8px 8px 0;
+    padding: 14px 16px;
+    margin: 14px 0;
+    font-size: 13.5px;
+  }
+  .info-box.blue  { border-color: var(--accent); background: rgba(59,130,246,.06); }
+  .info-box.green { border-color: var(--green);  background: rgba(16,185,129,.06); }
+  .info-box.amber { border-color: var(--amber);  background: rgba(245,158,11,.06); }
+  .info-box.red   { border-color: var(--red);    background: rgba(239,68,68,.06); }
+  .info-box strong { color: var(--text-hi); }
+
+  /* PHASE LABEL */
+  .phase-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .06em;
+    color: var(--accent);
+    border: 1px solid rgba(59,130,246,.3);
+    background: rgba(59,130,246,.07);
+    padding: 4px 10px;
+    border-radius: 5px;
+    margin-bottom: 14px;
+  }
+
+  /* FILE TREE */
+  .filetree {
+    background: #0A0E1A;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 18px 20px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 2;
+    color: var(--text);
+  }
+  .filetree .dir  { color: var(--accent); }
+  .filetree .file { color: var(--text); }
+  .filetree .com  { color: var(--text-lo); margin-left: 6px; }
+  .filetree .hi   { color: var(--green); }
+
+  ul.plain { padding-left: 20px; }
+  ul.plain li { font-size: 13.5px; margin-bottom: 6px; }
+  ul.plain li strong { color: var(--text-hi); }
+</style>
+</head>
+<body>
+
+<nav>
+  <span class="brand">CS401 ▸ PROJECT</span>
+  <a href="#overview">Overview</a>
+  <a href="#algorithms">Algorithms</a>
+  <a href="#architecture">Architecture</a>
+  <a href="#env">Environment</a>
+  <a href="#structure">Structure</a>
+  <a href="#phases">Phases</a>
+  <a href="#testing">Testing</a>
+  <a href="#mitm">MITM</a>
+  <a href="#checklist">Checklist</a>
+</nav>
+
+<div class="wrapper">
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="hero-tag">MSA UNIVERSITY · CS401 COMPUTER SECURITY · FALL 2026</div>
+    <h1>Secure Voice Communication<br>Over a 3-Layer Cryptographic Pipeline</h1>
+    <p>A full guide for building, testing, and demonstrating a real-time encrypted audio system with MITM cryptanalysis — from environment setup to final user acceptance test.</p>
+    <div class="badges">
+      <span class="badge badge-blue">Python 3.11+</span>
+      <span class="badge badge-cyan">AES-256 · RSA-2048 · HMAC-SHA256</span>
+      <span class="badge badge-green">TCP Sockets</span>
+      <span class="badge badge-amber">3-Laptop Network</span>
+      <span class="badge badge-red">MITM Cryptanalysis</span>
+    </div>
+  </div>
+
+  <!-- OVERVIEW -->
+  <section id="overview">
+    <div class="sec-label">01 · OVERVIEW</div>
+    <h2>What we're building</h2>
+    <p>A <strong style="color:var(--text-hi)">real-time voice communication application</strong> where audio is captured on the sender's machine, encrypted through <strong style="color:var(--text-hi)">three sequential cryptographic layers</strong>, transmitted over a TCP socket, and decrypted + played back on the receiver's machine. A third machine (the MITM) will be used to demonstrate both passive and active attacks.</p>
+
+    <div class="info-box blue">
+      <strong>Team size:</strong> ≤ 2 students. You'll need 3 laptops on the same local network (shared hotspot or LAN) for the final UAT.
+    </div>
+
+    <h3>At a glance — what each laptop does</h3>
+    <div class="net-diagram">
+      <div class="laptop">
+        <div class="laptop-icon" style="border-color: var(--accent);">🎤</div>
+        <div class="laptop-base" style="border-color: var(--accent);"></div>
+        <div class="laptop-label" style="color:var(--accent)">Laptop A</div>
+        <div class="laptop-role">Sender / Alice</div>
+        <div class="laptop-role" style="color:var(--text-lo)">Encrypt + stream</div>
+      </div>
+      <div class="net-conn">
+        <div class="net-line"></div>
+        <div class="net-conn-label">TCP :12347</div>
+      </div>
+      <div class="laptop">
+        <div class="laptop-icon" style="border-color: var(--red);">🕵</div>
+        <div class="laptop-base" style="border-color: var(--red);"></div>
+        <div class="laptop-label" style="color:var(--red)">Laptop C</div>
+        <div class="laptop-role">MITM / Eve</div>
+        <div class="mitm-pill">passive + active</div>
+      </div>
+      <div class="net-conn">
+        <div class="net-line"></div>
+        <div class="net-conn-label">TCP :12347</div>
+      </div>
+      <div class="laptop">
+        <div class="laptop-icon" style="border-color: var(--green);">🔊</div>
+        <div class="laptop-base" style="border-color: var(--green);"></div>
+        <div class="laptop-label" style="color:var(--green)">Laptop B</div>
+        <div class="laptop-role">Receiver / Bob</div>
+        <div class="laptop-role" style="color:var(--text-lo)">Decrypt + play</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ALGORITHMS -->
+  <section id="algorithms">
+    <div class="sec-label">02 · CRYPTOGRAPHY MODEL</div>
+    <h2>3-Layer algorithm selection</h2>
+    <p>The rubric requires three algorithms in sequential layers. The chosen combination covers all three core cryptography paradigms: symmetric encryption, asymmetric key exchange, and message authentication — which maps directly to confidentiality, key security, and integrity.</p>
+
+    <h3>The encryption pipeline (per audio chunk)</h3>
+    <div class="pipeline">
+      <div>
+        <div class="pipe-box">🎤 Raw PCM<br>Audio</div>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div>
+        <div class="pipe-box l1">Layer 1<br>AES-256-CBC</div>
+        <span class="pipe-label" style="text-align:center">Confidentiality</span>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div>
+        <div class="pipe-box l3">Layer 2<br>HMAC-SHA256</div>
+        <span class="pipe-label" style="text-align:center">Integrity</span>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div>
+        <div class="pipe-box net">TCP Socket<br>Transmission</div>
+        <span class="pipe-label" style="text-align:center">Delivery</span>
+      </div>
+      <div class="pipe-arrow">→</div>
+      <div>
+        <div class="pipe-box l2">Layer 3<br>RSA-2048</div>
+        <span class="pipe-label" style="text-align:center">Key Exchange<br>(session setup)</span>
+      </div>
+    </div>
+    <p style="font-size:12.5px;color:var(--text-lo);margin-top:-6px;">RSA operates at session setup (key exchange), AES and HMAC operate on every chunk during streaming.</p>
+
+    <div class="cards cards-3" style="margin-top:20px;">
+      <div class="card">
+        <div class="card-head">
+          <div class="layer-num" style="background:rgba(59,130,246,.1);color:var(--accent);border:1px solid rgba(59,130,246,.3)">L1</div>
+          <div>
+            <div class="card-title">AES-256-CBC</div>
+            <div class="card-sub">Symmetric Encryption</div>
+          </div>
+        </div>
+        <p>Encrypts raw audio byte chunks in real-time. AES-256 is the industry standard — 256-bit key, CBC mode with random IV per session. Fast enough for live audio streaming.</p>
+        <p style="margin-top:10px;"><code>pycryptodome</code> → <code>AES.new(key, AES.MODE_CBC, iv)</code></p>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="layer-num" style="background:rgba(16,185,129,.1);color:var(--green);border:1px solid rgba(16,185,129,.3)">L2</div>
+          <div>
+            <div class="card-title">HMAC-SHA256</div>
+            <div class="card-sub">Message Authentication</div>
+          </div>
+        </div>
+        <p>Appends a 32-byte MAC tag to every encrypted chunk. Allows the receiver (and MITM demo) to verify whether a packet was tampered with during transit.</p>
+        <p style="margin-top:10px;"><code>hmac.new(key, ciphertext, SHA256)</code></p>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="layer-num" style="background:rgba(6,182,212,.1);color:var(--cyan);border:1px solid rgba(6,182,212,.3)">L3</div>
+          <div>
+            <div class="card-title">RSA-2048</div>
+            <div class="card-sub">Asymmetric Key Exchange</div>
+          </div>
+        </div>
+        <p>At session start, Bob sends his RSA public key. Alice encrypts the AES session key with it and sends it over — only Bob can decrypt with his private key. The <strong>HMAC key is a shared secret</strong> Alice and Bob agree on beforehand, so it is <em>never</em> sent over the network.</p>
+        <p style="margin-top:10px;"><code>RSA.generate(2048)</code> → <code>PKCS1_OAEP.encrypt()</code></p>
+      </div>
+    </div>
+
+    <div class="info-box green" style="margin-top:16px;">
+      <strong>Why this combo earns "Excellent":</strong> These three algorithms are cited directly in the rubric's example list. They cover three paradigms (symmetric, asymmetric, hash), have a clear security justification, and form a coherent real-world architecture (similar to TLS).
+    </div>
+
+    <h3>Key exchange flow (session start)</h3>
+    <pre><span class="cm"># === SESSION SETUP (runs once before streaming) ===</span>
+
+<span class="cm"># Bob (Receiver): generate RSA keypair</span>
+<span class="ck">from</span> Crypto.PublicKey <span class="ck">import</span> RSA
+<span class="ck">from</span> Crypto.Cipher <span class="ck">import</span> PKCS1_OAEP
+key = RSA.generate(<span class="cn">2048</span>)
+public_key  = key.publickey().export_key()  <span class="cm"># send to Alice</span>
+private_key = key.export_key()              <span class="cm"># keep secret</span>
+
+<span class="cm"># HMAC key: a SHARED SECRET agreed in advance (never sent on the network)</span>
+<span class="ck">import</span> hashlib
+hmac_key = hashlib.sha256(<span class="cs">b"cs401-shared-secret"</span>).digest()  <span class="cm"># same on A and B</span>
+
+<span class="cm"># Alice (Sender): generate AES session key, encrypt ONLY it with Bob's RSA key</span>
+<span class="ck">import</span> os
+aes_key  = os.urandom(<span class="cn">32</span>)  <span class="cm"># 256-bit AES key, new every message</span>
+cipher_rsa = PKCS1_OAEP.new(RSA.import_key(public_key))
+encrypted_bundle = cipher_rsa.encrypt(aes_key)
+<span class="cm"># send encrypted_bundle over socket → Bob decrypts to get aes_key</span>
+<span class="cm"># (a MITM who poses as Bob gets aes_key and can hear the voice,</span>
+<span class="cm">#  but without the shared hmac_key he cannot forge a valid tag)</span></pre>
+  </section>
+
+  <!-- ARCHITECTURE -->
+  <section id="architecture">
+    <div class="sec-label">03 · ARCHITECTURE</div>
+    <h2>System architecture</h2>
+
+    <h3>Per-packet structure (what travels over the wire)</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Field</th><th>Size</th><th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td><code>IV</code></td><td>16 bytes</td><td>AES initialization vector (random per chunk)</td></tr>
+          <tr><td><code>length</code></td><td>4 bytes</td><td>Big-endian uint32 — length of the ciphertext that follows</td></tr>
+          <tr><td><code>ciphertext</code></td><td>variable</td><td>AES-256-CBC encrypted audio chunk</td></tr>
+          <tr><td><code>hmac_tag</code></td><td>32 bytes</td><td>HMAC-SHA256 over (IV + ciphertext)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:13px;color:var(--text-lo);">Total overhead per chunk: 52 bytes fixed + ciphertext. For 1024-frame PCM chunks at 16kHz this is negligible.</p>
+
+    <h3>Audio settings (recommended)</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Parameter</th><th>Value</th><th>Reason</th></tr></thead>
+        <tbody>
+          <tr><td>Sample rate</td><td><code>16000</code> Hz</td><td>Good quality voice, lower bandwidth than 44100</td></tr>
+          <tr><td>Channels</td><td><code>1</code> (mono)</td><td>Sufficient for voice, half the data of stereo</td></tr>
+          <tr><td>Format</td><td><code>paInt16</code></td><td>16-bit PCM, standard for voice</td></tr>
+          <tr><td>Chunk size</td><td><code>1024</code> frames</td><td>~64ms latency, good balance</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- ENVIRONMENT SETUP -->
+  <section id="env">
+    <div class="sec-label">04 · ENVIRONMENT SETUP</div>
+    <h2>Setting up the environment</h2>
+    <p>All three laptops need the same setup. Python 3.11 is recommended for stability.</p>
+
+    <div class="steps">
+
+      <div class="step">
+        <div class="step-num">1</div>
+        <div class="step-line"></div>
+        <div class="step-body">
+          <h3>Install Python 3.11+</h3>
+          <p>Download from <strong style="color:var(--text-hi)">python.org</strong>. During installation on Windows, tick <strong style="color:var(--text-hi)">"Add Python to PATH"</strong>. Verify with:</p>
+          <pre>python --version   <span class="cm"># should print 3.11.x or higher</span></pre>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">2</div>
+        <div class="step-line"></div>
+        <div class="step-body">
+          <h3>Install PortAudio (required for PyAudio)</h3>
+          <p><strong style="color:var(--text-hi)">Windows:</strong> PyAudio's pre-built wheel bundles PortAudio, so you usually don't need a separate install.<br>
+          <strong style="color:var(--text-hi)">macOS:</strong> <code>brew install portaudio</code><br>
+          <strong style="color:var(--text-hi)">Ubuntu/Debian:</strong> <code>sudo apt install portaudio19-dev</code></p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">3</div>
+        <div class="step-line"></div>
+        <div class="step-body">
+          <h3>Create a virtual environment</h3>
+          <p>Do this on each laptop so packages are isolated:</p>
+          <pre><span class="cm"># Create and activate venv</span>
+python -m venv .venv
+
+<span class="cm"># Windows</span>
+.venv\Scripts\activate
+
+<span class="cm"># macOS / Linux</span>
+source .venv/bin/activate</pre>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">4</div>
+        <div class="step-line"></div>
+        <div class="step-body">
+          <h3>Install required packages</h3>
+          <p>Create a <code>requirements.txt</code> in the project root:</p>
+          <pre><span class="cm"># requirements.txt</span>
+pyaudio==0.2.14
+pycryptodome==3.20.0
+cryptography==42.0.0</pre>
+          <p>Then install:</p>
+          <pre>pip install -r requirements.txt</pre>
+          <div class="info-box amber">
+            <strong>PyAudio on Windows trouble?</strong> If <code>pip install pyaudio</code> fails, use the pre-built wheel: <code>pip install pipwin &amp;&amp; pipwin install pyaudio</code>
+          </div>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">5</div>
+        <div class="step-line"></div>
+        <div class="step-body">
+          <h3>Install Wireshark (Laptop C only — MITM)</h3>
+          <p>Download from <strong style="color:var(--text-hi)">wireshark.org</strong>. This is needed to demonstrate passive sniffing. On Windows, also install <strong style="color:var(--text-hi)">Npcap</strong> during Wireshark setup (tick "WinPcap compatible mode").</p>
+        </div>
+      </div>
+
+      <div class="step">
+        <div class="step-num">6</div>
+        <div class="step-line"></div>
+        <div class="step-body">
+          <h3>Network: put all 3 laptops on the same network</h3>
+          <p>The easiest method in a university lab or demo setting:</p>
+          <ul class="plain">
+            <li>Connect all 3 laptops to a <strong style="color:var(--text-hi)">mobile hotspot</strong> (one phone, three connections).</li>
+            <li>Find each laptop's IP: <code>ipconfig</code> (Windows) or <code>ifconfig</code> / <code>ip a</code> (Linux/Mac) — look for the WiFi adapter IP.</li>
+            <li>Note all three IPs — you'll hardcode or configure them before demo.</li>
+          </ul>
+          <div class="info-box blue">
+            <strong>Firewall:</strong> On Windows, you may need to allow Python through the firewall when prompted, or temporarily disable the private-network firewall for the demo.
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- FILE STRUCTURE -->
+  <section id="structure">
+    <div class="sec-label">05 · PROJECT STRUCTURE</div>
+    <h2>Recommended file structure</h2>
+    <div class="filetree">
+<span class="dir">secure_voice_comm/</span>
+│
+├── <span class="dir">src/</span>
+│   ├── <span class="dir">crypto/</span>
+│   │   ├── <span class="hi file">aes_handler.py</span>     <span class="com"># AES-256-CBC encrypt/decrypt functions</span>
+│   │   ├── <span class="hi file">rsa_handler.py</span>     <span class="com"># RSA-2048 key generation + key exchange</span>
+│   │   └── <span class="hi file">hmac_handler.py</span>    <span class="com"># HMAC-SHA256 sign + verify</span>
+│   │
+│   ├── <span class="dir">network/</span>
+│   │   ├── <span class="file">sender.py</span>          <span class="com"># Laptop A: capture, encrypt, stream</span>
+│   │   ├── <span class="file">receiver.py</span>        <span class="com"># Laptop B: receive, decrypt, play</span>
+│   │   └── <span class="file">mitm_proxy.py</span>      <span class="com"># Laptop C: intercept + relay / attack</span>
+│   │
+│   ├── <span class="dir">audio/</span>
+│   │   └── <span class="file">audio_handler.py</span>   <span class="com"># PyAudio capture + playback helpers</span>
+│   │
+│   └── <span class="dir">gui/</span>
+│       ├── <span class="hi file">app.py</span>             <span class="com"># Tkinter main GUI (sender UI)</span>
+│       └── <span class="hi file">receiver_gui.py</span>    <span class="com"># Tkinter GUI for receiver</span>
+│
+├── <span class="dir">tests/</span>
+│   ├── <span class="hi file">test_unit.py</span>           <span class="com"># ≥5 unit test cases (pytest)</span>
+│   └── <span class="hi file">test_integration.py</span>    <span class="com"># Integration test (full pipeline)</span>
+│
+├── <span class="dir">keys/</span>                      <span class="com"># generated at runtime — don't hardcode</span>
+│   ├── <span class="file">private_key.pem</span>
+│   └── <span class="file">public_key.pem</span>
+│
+├── <span class="file">config.py</span>                  <span class="com"># IP addresses, port, audio settings</span>
+├── <span class="file">requirements.txt</span>
+└── <span class="file">README.md</span>
+    </div>
+    <div class="info-box blue" style="margin-top:14px;">
+      <strong>config.py</strong> is where you change IPs before each run. Keep all magic numbers (port, sample rate, chunk size) here so you only edit one file on demo day.
+    </div>
+  </section>
+
+  <!-- IMPLEMENTATION PHASES -->
+  <section id="phases">
+    <div class="sec-label">06 · IMPLEMENTATION ROADMAP</div>
+    <h2>Phase-by-phase plan</h2>
+
+    <div class="phase-label">PHASE 1 — Crypto layer (start here)</div>
+    <div class="cards cards-3">
+      <div class="card">
+        <div class="card-title">AES handler</div>
+        <p style="font-size:13px;">Write <code>encrypt(data, key)</code> and <code>decrypt(ciphertext, key, iv)</code>. Pad input with PKCS7. Return <code>(iv, ciphertext)</code>. Test with raw bytes before touching audio.</p>
+      </div>
+      <div class="card">
+        <div class="card-title">RSA handler</div>
+        <p style="font-size:13px;">Write <code>generate_keys()</code>, <code>encrypt_key(pub, aes_key)</code>, <code>decrypt_key(priv, bundle)</code>. Save/load PEM files. Test key exchange in isolation.</p>
+      </div>
+      <div class="card">
+        <div class="card-title">HMAC handler</div>
+        <p style="font-size:13px;">Write <code>sign(key, data) → tag</code> and <code>verify(key, data, tag) → bool</code>. Use <code>hmac.compare_digest</code> for constant-time comparison.</p>
+      </div>
+    </div>
+
+    <div class="phase-label" style="margin-top:24px;">PHASE 2 — Audio + network</div>
+    <div class="cards cards-2">
+      <div class="card">
+        <div class="card-title">Audio handler</div>
+        <p style="font-size:13px;">Wrap PyAudio into two functions: <code>capture_chunk(stream)</code> returns raw bytes, and <code>play_chunk(stream, data)</code> plays raw bytes. Keep audio logic completely separate from crypto.</p>
+      </div>
+      <div class="card">
+        <div class="card-title">Sender + Receiver (TCP)</div>
+        <p style="font-size:13px;">Implement the key exchange handshake first over localhost (both on one machine). Then test actual audio: capture → AES encrypt → HMAC tag → send. Receive → verify HMAC → AES decrypt → play.</p>
+      </div>
+    </div>
+
+    <div class="phase-label" style="margin-top:24px;">PHASE 3 — GUI</div>
+    <div class="card">
+      <div class="card-title">Tkinter GUI (2 marks)</div>
+      <p style="font-size:13px;">Build a straightforward Tkinter window for both sender and receiver. The sender needs: receiver IP input field, Start/Stop button, status label, and a connection indicator. The receiver needs: Start Listening button, status, and optionally a waveform or packet counter. Use threading so the GUI stays responsive while audio streams. Run audio logic in a background thread, use a thread-safe queue to communicate with the GUI.</p>
+      <pre style="margin-top:12px;"><span class="cm"># Thread-safe GUI pattern</span>
+<span class="ck">import</span> threading, queue
+audio_queue = queue.Queue()
+
+<span class="ck">def</span> <span class="cn">stream_thread</span>():
+    <span class="cm"># this runs in background</span>
+    <span class="ck">while</span> running:
+        chunk = capture_and_encrypt()
+        audio_queue.put(chunk)
+
+threading.Thread(target=stream_thread, daemon=<span class="ck">True</span>).start()</pre>
+    </div>
+
+    <div class="phase-label" style="margin-top:24px;">PHASE 4 — MITM scripts</div>
+    <div class="cards cards-2">
+      <div class="card">
+        <div class="card-title">Passive attack (2 marks)</div>
+        <p style="font-size:13px;">Laptop C is <strong style="color:var(--text-hi)">given the IPs and acts as the receiver</strong> (<code>hacker_app.py</code> / <code>mitm.py</code>): point Laptop A at C's IP, and C captures each message. <em>Play encrypted</em> plays pure static — that is the passive hacking evidence (optionally also screenshot Wireshark on <code>tcp.port == 12347</code>). C then forwards the message untouched and the real B accepts it, none the wiser.</p>
+      </div>
+      <div class="card">
+        <div class="card-title">Active attack (4 marks)</div>
+        <p style="font-size:13px;">Because the key exchange does not check identity, C — posing as the receiver — captures the AES key, so <em>Decrypt &amp; hear</em> plays the <strong style="color:var(--text-hi)">real voice</strong> (secrecy lost). C then <strong style="color:var(--text-hi)">changes the message</strong> and forwards it to the real B, choosing one of several techniques: <em>flip one byte</em>, <em>replace the voice</em> (inject a different message, re-encrypted), <em>silence it</em>, or <em>cut it short</em>. Every one makes B's HMAC verification fail and reply <code>REJECTED</code> — C cannot forge a valid tag without the shared HMAC key, so even a perfectly re-encrypted fake voice is rejected. This proves your authentication layer works.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- TESTING PLAN -->
+  <section id="testing">
+    <div class="sec-label">07 · TESTING</div>
+    <h2>Test plan (≥ 5 unit + integration + UAT)</h2>
+
+    <h3>Unit tests — <code>tests/test_unit.py</code></h3>
+    <p>Run with <code>pytest tests/test_unit.py -v</code></p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Case #</th><th>Test Name</th><th>What it checks</th><th>Type</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>TC-01</td>
+            <td><code>test_aes_encrypt_decrypt</code></td>
+            <td>Encrypt bytes with AES-256, decrypt, verify output == input</td>
+            <td><span class="tag tag-unit">Unit</span></td>
+          </tr>
+          <tr>
+            <td>TC-02</td>
+            <td><code>test_aes_wrong_key_fails</code></td>
+            <td>Decrypting with a different key raises an exception or returns garbage</td>
+            <td><span class="tag tag-unit">Unit</span></td>
+          </tr>
+          <tr>
+            <td>TC-03</td>
+            <td><code>test_hmac_valid_signature</code></td>
+            <td><code>verify()</code> returns True for a correctly signed payload</td>
+            <td><span class="tag tag-unit">Unit</span></td>
+          </tr>
+          <tr>
+            <td>TC-04</td>
+            <td><code>test_hmac_tampered_payload</code></td>
+            <td><code>verify()</code> returns False when one byte of ciphertext is flipped</td>
+            <td><span class="tag tag-unit">Unit</span></td>
+          </tr>
+          <tr>
+            <td>TC-05</td>
+            <td><code>test_rsa_key_exchange</code></td>
+            <td>AES key encrypted with RSA public key decrypts correctly with private key</td>
+            <td><span class="tag tag-unit">Unit</span></td>
+          </tr>
+          <tr>
+            <td>TC-06</td>
+            <td><code>test_aes_empty_input</code></td>
+            <td>Graceful handling of empty bytes (edge case)</td>
+            <td><span class="tag tag-unit">Unit</span></td>
+          </tr>
+          <tr>
+            <td>TC-07</td>
+            <td><code>test_rsa_wrong_private_key</code></td>
+            <td>Decrypting RSA-encrypted bundle with wrong private key raises ValueError</td>
+            <td><span class="tag tag-unit">Unit</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Integration test — <code>tests/test_integration.py</code></h3>
+    <p>Simulates the full pipeline on one machine using <code>localhost</code> — no actual audio, uses a synthetic byte buffer to stand in for an audio chunk:</p>
+    <pre><span class="cm"># Integration test: full pipeline on localhost</span>
+<span class="ck">def</span> <span class="cn">test_full_pipeline</span>():
+    <span class="cm"># 1. RSA key exchange</span>
+    priv, pub = rsa_handler.generate_keys()
+    aes_key, hmac_key = os.urandom(<span class="cn">32</span>), os.urandom(<span class="cn">32</span>)
+    bundle = rsa_handler.encrypt_key(pub, aes_key + hmac_key)
+    recovered = rsa_handler.decrypt_key(priv, bundle)
+    assert recovered[:32] == aes_key
+
+    <span class="cm"># 2. AES encrypt fake audio chunk</span>
+    fake_audio = os.urandom(<span class="cn">1024</span>)  <span class="cm"># fake PCM chunk</span>
+    iv, ciphertext = aes_handler.encrypt(fake_audio, aes_key)
+
+    <span class="cm"># 3. HMAC tag</span>
+    tag = hmac_handler.sign(hmac_key, iv + ciphertext)
+
+    <span class="cm"># 4. Verify + decrypt</span>
+    assert hmac_handler.verify(hmac_key, iv + ciphertext, tag)
+    plaintext = aes_handler.decrypt(ciphertext, aes_key, iv)
+    assert plaintext == fake_audio  <span class="cm"># ✓</span></pre>
+
+    <h3>User Acceptance Test (UAT) — 3 laptops, live audio</h3>
+    <p>This is the final demo. Run it twice: once clean (all passes), once with MITM active (show the attack + HMAC rejection).</p>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Scenario</th><th>Input</th><th>Expected</th><th>Type</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>Clean transmission A→B</td>
+            <td>~1 min voice message</td>
+            <td>Clear audio plays on B, no errors</td>
+            <td><span class="tag tag-uat">UAT</span></td>
+          </tr>
+          <tr>
+            <td>Passive MITM sniff</td>
+            <td>Same voice stream, Wireshark on C</td>
+            <td>Packets visible but payload unreadable</td>
+            <td><span class="tag tag-uat">UAT</span></td>
+          </tr>
+          <tr>
+            <td>Active MITM relay</td>
+            <td>Proxy on C relays unmodified</td>
+            <td>Audio plays correctly on B</td>
+            <td><span class="tag tag-uat">UAT</span></td>
+          </tr>
+          <tr>
+            <td>Active MITM bit-flip</td>
+            <td>Proxy flips one byte in ciphertext</td>
+            <td>B logs "HMAC verification FAILED", drops packet</td>
+            <td><span class="tag tag-uat">UAT</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- MITM SECTION -->
+  <section id="mitm">
+    <div class="sec-label">08 · CRYPTANALYSIS</div>
+    <h2>MITM attack — passive &amp; active</h2>
+
+    <div class="cards cards-2">
+      <div class="card">
+        <div class="card-head">
+          <div class="layer-num" style="background:rgba(245,158,11,.1);color:var(--amber);border:1px solid rgba(245,158,11,.3)">P</div>
+          <div>
+            <div class="card-title">Passive Hacking (2 marks)</div>
+            <div class="card-sub">Sniffing / eavesdropping</div>
+          </div>
+        </div>
+        <p><strong style="color:var(--text-hi)">What to show:</strong> Open Wireshark on Laptop C. Filter: <code>tcp.port == 12347</code>. Start the voice stream between A and B. Show the packet capture — the payload is encrypted ciphertext. Eve can see packets exist and their size, but cannot recover the audio content. Take a screenshot of the hex dump for the report.</p>
+        <p style="margin-top:10px;"><strong style="color:var(--text-hi)">What this proves:</strong> AES-256 prevents plaintext recovery even with full packet access.</p>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="layer-num" style="background:rgba(239,68,68,.1);color:var(--red);border:1px solid rgba(239,68,68,.3)">A</div>
+          <div>
+            <div class="card-title">Active Hacking (4 marks)</div>
+            <div class="card-sub">Relay + bit-flip attack</div>
+          </div>
+        </div>
+        <p><strong style="color:var(--text-hi)">Setup:</strong> Configure Laptop C as a TCP proxy: A connects to C, C connects to B. C forwards all packets (transparent relay). The stream works normally. Then modify one byte in a forwarded ciphertext — the HMAC check on B fails and logs a tamper alert. This demonstrates both the attack capability and that your HMAC defense catches it.</p>
+        <p style="margin-top:10px;"><strong style="color:var(--text-hi)">What this proves:</strong> HMAC-SHA256 detects active tampering — integrity is protected.</p>
+      </div>
+    </div>
+
+    <div class="info-box amber" style="margin-top:16px;">
+      <strong>Optionally for extra depth:</strong> Demonstrate an RSA key substitution attack — C intercepts Bob's public key during session setup and replaces it with C's own public key. A then encrypts the AES key for C, not Bob. Discuss why in practice TLS/certificates prevent this (man-in-the-middle on key exchange).
+    </div>
+  </section>
+
+  <!-- CHECKLIST -->
+  <section id="checklist">
+    <div class="sec-label">09 · MARKS CHECKLIST</div>
+    <h2>Full deliverables &amp; marks breakdown</h2>
+    <div class="checklist">
+      <div class="chk">
+        <div class="chk-box"></div>
+        <div><strong>Related articles (≥ 2 IEEE/ACM papers)</strong> — search Google Scholar for "AES audio encryption" + "MITM attack detection". Cite in IEEE format in the report.</div>
+        <span class="marks">1 mk</span>
+      </div>
+      <div class="chk">
+        <div class="chk-box"></div>
+        <div><strong>Cryptography model documented</strong> — architecture diagram, mathematical description of AES-256, RSA-2048, HMAC-SHA256 in the report.</div>
+        <span class="marks">2 mk</span>
+      </div>
+      <div class="chk">
+        <div class="chk-box"></div>
+        <div><strong>GUI implemented</strong> — Tkinter for sender and receiver with connection status, start/stop controls.</div>
+        <span class="marks">2 mk</span>
+      </div>
+      <div class="chk">
+        <div class="chk-box"></div>
+        <div><strong>Unit tests (≥ 5 cases)</strong> — pytest with clear pass/fail output. Screenshot the test run results for the report.</div>
+        <span class="marks">1 mk</span>
+      </div>
+      <div class="chk">
+        <div class="chk-box"></div>
+        <div><strong>Integration test</strong> — full pipeline test on localhost with documented results.</div>
+        <span class="marks">2 mk</span>
+      </div>
+      <div class="chk">
+        <div class="chk-box"></div>
+        <div><strong>UAT — 3 laptops, live ~1 min voice message</strong> — demonstrate clean stream + MITM scenarios.</div>
+        <span class="marks">1 mk</span>
+      </div>
+      <div class="chk">
+        <div class="chk-box"></div>
+        <div><strong>Passive MITM (Wireshark demo)</strong> — show encrypted packets, screenshot hex dump, discuss what an attacker can and cannot see.</div>
+        <span class="marks">2 mk</span>
+      </div>
+      <div class="chk">
+        <div class="chk-box"></div>
+        <div><strong>Active MITM (proxy + bit-flip)</strong> — demonstrate relay and the bit-flip attack triggering the HMAC rejection. Show logs.</div>
+        <span class="marks">4 mk</span>
+      </div>
+      <div class="chk">
+        <div class="chk-box"></div>
+        <div><strong>PowerPoint (5–10 slides)</strong> — title, intro, architecture model, test results with screenshots, conclusion. Add GIFs/animations of security concepts.</div>
+        <span class="marks">2 mk</span>
+      </div>
+      <div class="chk">
+        <div class="chk-box"></div>
+        <div><strong>IEEE-format documentation</strong> — full paper with abstract, intro, system design, math model, test results tables, conclusion, references. Figures and diagrams included.</div>
+        <span class="marks">2 mk</span>
+      </div>
+      <div class="chk">
+        <div class="chk-box"></div>
+        <div><strong>Submit 2 days early</strong> — submit doc + PowerPoint two days before discussion week.</div>
+        <span class="marks">1 mk</span>
+      </div>
+    </div>
+
+    <div class="info-box green" style="margin-top:20px;">
+      <strong>Total: 20 marks.</strong> The heavy marks are in active MITM (4), S/W implementation (5), and documentation+slides (4). Don't under-invest in the written report — it carries as much as the code does.
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

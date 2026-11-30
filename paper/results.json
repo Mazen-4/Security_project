@@ -1,0 +1,80 @@
+{
+  "statistics": {
+    "sample_file": "speech_sample.wav",
+    "sample_seconds": 43.1,
+    "sample_bytes": 1378880,
+    "plain_entropy": 6.1768,
+    "cipher_entropy": 7.9999,
+    "plain_chi2": 24390853.3,
+    "cipher_chi2": 256.2,
+    "plain_top_byte_pct": 25.27
+  },
+  "timing": [
+    {
+      "seconds": 5,
+      "audio_bytes": 160000,
+      "packet_bytes": 160064,
+      "aes_encrypt_ms": 0.25,
+      "hmac_sign_ms": 0.08,
+      "verify_decrypt_ms": 0.28,
+      "end_to_end_ms": 34.9
+    },
+    {
+      "seconds": 10,
+      "audio_bytes": 320000,
+      "packet_bytes": 320064,
+      "aes_encrypt_ms": 0.47,
+      "hmac_sign_ms": 0.16,
+      "verify_decrypt_ms": 0.52,
+      "end_to_end_ms": 35.6
+    },
+    {
+      "seconds": 20,
+      "audio_bytes": 640000,
+      "packet_bytes": 640064,
+      "aes_encrypt_ms": 0.93,
+      "hmac_sign_ms": 0.31,
+      "verify_decrypt_ms": 1.04,
+      "end_to_end_ms": 35.8
+    },
+    {
+      "seconds": 30,
+      "audio_bytes": 960000,
+      "packet_bytes": 960064,
+      "aes_encrypt_ms": 1.41,
+      "hmac_sign_ms": 0.46,
+      "verify_decrypt_ms": 1.58,
+      "end_to_end_ms": 37.0
+    },
+    {
+      "seconds": 60,
+      "audio_bytes": 1920000,
+      "packet_bytes": 1920064,
+      "aes_encrypt_ms": 3.0,
+      "hmac_sign_ms": 0.98,
+      "verify_decrypt_ms": 3.51,
+      "end_to_end_ms": 60.8
+    },
+    {
+      "seconds": 90,
+      "audio_bytes": 2880000,
+      "packet_bytes": 2880064,
+      "aes_encrypt_ms": 4.62,
+      "hmac_sign_ms": 1.66,
+      "verify_decrypt_ms": 5.56,
+      "end_to_end_ms": 45.1
+    }
+  ],
+  "rsa": {
+    "keygen_ms": 848.1,
+    "encrypt_ms": 0.57,
+    "decrypt_ms": 30.241,
+    "public_key_pem_bytes": 450,
+    "locked_keys_bytes": 256
+  },
+  "brute_force": {
+    "keys_per_second": 1000000000000.0,
+    "years": 1.834614945960976e+57
+  },
+  "machine_note": "Measured on the development laptop, localhost, Python 3.11.9"
+}

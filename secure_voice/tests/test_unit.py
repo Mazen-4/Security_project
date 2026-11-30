@@ -3,8 +3,10 @@
 # Run from the secure_voice folder with:   python -m pytest tests/test_unit.py -v
 
 import os
+import hashlib
 import pytest
 
+import config
 from crypto_aes import make_aes_key, aes_encrypt, aes_decrypt
 from crypto_hmac import make_hmac_key, hmac_sign, hmac_verify
 from crypto_rsa import make_rsa_keys, rsa_encrypt, rsa_decrypt
@@ -105,17 +107,16 @@ def test_07_hmac_wrong_key_fails():
 # ======================= RSA tests (Layer 3) =======================
 
 def test_08_rsa_key_exchange():
-    # The sender encrypts the AES key + HMAC key with the receiver's public key.
-    # The receiver must get back exactly the same two keys.
+    # The sender encrypts ONLY the AES key with the receiver's public key
+    # (the HMAC key is a shared secret and is never sent - see config.py).
+    # The receiver must get back exactly the same AES key.
     private_key, public_key = make_rsa_keys()
     aes_key = make_aes_key()
-    hmac_key = make_hmac_key()
 
-    encrypted_keys = rsa_encrypt(public_key, aes_key + hmac_key)
-    decrypted_keys = rsa_decrypt(private_key, encrypted_keys)
+    encrypted_key = rsa_encrypt(public_key, aes_key)
+    decrypted_key = rsa_decrypt(private_key, encrypted_key)
 
-    assert decrypted_keys[:32] == aes_key  # first 32 bytes = AES key
-    assert decrypted_keys[32:] == hmac_key # last 32 bytes = HMAC key
+    assert decrypted_key == aes_key
 
 
 def test_09_rsa_wrong_private_key_fails():
@@ -128,3 +129,28 @@ def test_09_rsa_wrong_private_key_fails():
 
     with pytest.raises(ValueError):
         rsa_decrypt(attacker_private, encrypted_keys)
+
+
+# ================ The shared integrity key (the MITM demo) ================
+
+def test_10_shared_hmac_key_is_a_32_byte_secret():
+    # The HMAC key is NOT sent over the network; both sides derive it from the
+    # same pass-phrase. It must be a 32-byte key, and the same every time.
+    expected = hashlib.sha256(config.HMAC_PASSPHRASE.encode()).digest()
+
+    assert len(config.SHARED_HMAC_KEY) == 32
+    assert config.SHARED_HMAC_KEY == expected
+
+
+def test_11_attacker_who_changes_message_cannot_match_the_shared_tag():
+    # The heart of the attack: the real tag was made with the SHARED key.
+    # An attacker who changes the message but does not have that key cannot
+    # produce a tag the receiver will accept.
+    message = os.urandom(2048)
+    real_tag = hmac_sign(config.SHARED_HMAC_KEY, message)
+
+    changed = bytearray(message)
+    changed[500] = changed[500] ^ 0x01            # the attacker alters one byte
+
+    # Using the real shared key, the receiver rejects the changed message.
+    assert hmac_verify(config.SHARED_HMAC_KEY, bytes(changed), real_tag) == False

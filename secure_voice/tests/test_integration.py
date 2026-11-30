@@ -16,6 +16,7 @@ import time
 import pytest
 
 import config
+import mitm_core
 from crypto_aes import make_aes_key, aes_encrypt, aes_decrypt
 from crypto_hmac import make_hmac_key, hmac_sign, hmac_verify
 from crypto_rsa import make_rsa_keys, rsa_encrypt, rsa_decrypt
@@ -24,8 +25,10 @@ from network import (send_voice_message, listen_for_messages, build_packet,
                      send_block, receive_block)
 
 # Use a different port for the tests, so they still work even if
-# the real app is running on port 12347 at the same time
+# the real app is running on port 12347 at the same time.
+# The fixture receiver below plays the role of the REAL receiver B.
 config.PORT = 12350
+REAL_B_PORT = 12350
 
 # The test receiver writes what happens into these lists
 received_messages = []   # (sender_ip, audio_bytes) of every good message
@@ -69,15 +72,15 @@ def make_tone(seconds):
 
 
 def send_with_bit_flip(audio_bytes):
-    # Act like a hacker: follow the protocol, but flip ONE bit inside the
-    # packet before sending it (this is what the MITM bit-flip attack does)
+    # Act like a hacker: follow the real protocol (seal only the AES key, sign
+    # with the SHARED HMAC key), but flip ONE bit inside the packet before
+    # sending it. This is what the MITM "active" attack does.
     sock = socket.create_connection(("127.0.0.1", config.PORT), timeout=10)
     public_key = receive_block(sock)
     aes_key = make_aes_key()
-    hmac_key = make_hmac_key()
-    send_block(sock, rsa_encrypt(public_key, aes_key + hmac_key))
+    send_block(sock, rsa_encrypt(public_key, aes_key))
 
-    packet = bytearray(build_packet(aes_key, hmac_key, audio_bytes))
+    packet = bytearray(build_packet(aes_key, config.SHARED_HMAC_KEY, audio_bytes))
     packet[1000] = packet[1000] ^ 0x01           # flip one bit
     send_block(sock, bytes(packet))
 
@@ -192,3 +195,90 @@ def test_IT06_wav_file_send_receive_save(tmp_path):
 
     save_wav(received_file, received_messages[0][1])
     assert load_wav(received_file) == load_wav(original_file)
+
+
+# ============ the simplified MITM: Eve acts as the receiver ============
+
+def start_eve(listen_port):
+    # Start an attacker that poses as the receiver and remembers what it grabs.
+    grabbed = []        # list of (aes_key, packet)
+    eve = mitm_core.AttackerReceiver(
+        listen_port=listen_port,
+        on_capture=lambda ip, aes_key, packet: grabbed.append((aes_key, packet)),
+        on_log=lambda text: None)
+    threading.Thread(target=eve.serve_forever, daemon=True).start()
+    # Wait until Eve has generated its RSA keys AND is actually listening.
+    assert wait_until(lambda: eve._running, 12)
+    return eve, grabbed
+
+
+def test_IT07_eve_captures_and_decrypts_then_forwards_untouched():
+    # A is pointed at Eve, so Eve gets the AES key and can HEAR the message
+    # (secrecy lost). Eve forwards it UNTOUCHED to the real B, which accepts.
+    clear_results()
+    tone = make_tone(2)
+    eve, grabbed = start_eve(12362)
+
+    config.PORT = 12362                          # A sends to Eve ...
+    reply_to_A = send_voice_message("127.0.0.1", tone, log=lambda t: None)
+    config.PORT = REAL_B_PORT                     # ... restore: fixture receiver = real B
+    assert reply_to_A == "OK"                     # Eve answered A, so A is fooled
+
+    assert wait_until(lambda: len(grabbed) == 1)
+    aes_key, packet = grabbed[0]
+    # Eve decrypts with the captured AES key and gets the ORIGINAL audio back.
+    assert mitm_core.decrypt_audio(aes_key, packet) == tone
+
+    reply_from_B = mitm_core.forward_to_receiver("127.0.0.1", REAL_B_PORT,
+                                                 aes_key, packet, on_log=lambda t: None)
+    assert reply_from_B == "OK"
+    assert wait_until(lambda: len(received_messages) == 1)
+    assert received_messages[0][1] == tone        # B got the correct audio
+    eve.stop()
+
+
+def test_IT08_eve_active_change_is_rejected_by_B():
+    # Eve changes the captured message, then forwards it to the real B.
+    # B rejects it, because Eve has no shared HMAC key and cannot forge the tag.
+    clear_results()
+    tone = make_tone(2)
+    eve, grabbed = start_eve(12363)
+
+    config.PORT = 12363
+    send_voice_message("127.0.0.1", tone, log=lambda t: None)
+    config.PORT = REAL_B_PORT
+    assert wait_until(lambda: len(grabbed) == 1)
+
+    aes_key, packet = grabbed[0]
+    changed = mitm_core.tamper(packet)            # Eve alters the message
+    reply_from_B = mitm_core.forward_to_receiver("127.0.0.1", REAL_B_PORT,
+                                                 aes_key, changed, on_log=lambda t: None)
+    assert reply_from_B == "REJECTED"
+    assert wait_until(lambda: len(tampered_alerts) == 1)
+    assert len(received_messages) == 0            # nothing changed was accepted
+    eve.stop()
+
+
+def test_IT09_every_active_attack_technique_is_rejected():
+    # No matter HOW Eve changes the message (flip, replace, silence, cut),
+    # B rejects it - she cannot forge the shared-key HMAC for her new message.
+    tone = make_tone(2)
+    eve, grabbed = start_eve(12364)
+    try:
+        for i, name in enumerate(mitm_core.ACTIVE_ATTACKS):
+            clear_results()
+            config.PORT = 12364
+            send_voice_message("127.0.0.1", tone, log=lambda t: None)
+            config.PORT = REAL_B_PORT
+            assert wait_until(lambda: len(grabbed) == i + 1)
+
+            aes_key, packet = grabbed[i]
+            changed = mitm_core.apply_attack(name, aes_key, packet)
+            assert changed != packet              # the attack really changed something
+            reply = mitm_core.forward_to_receiver("127.0.0.1", REAL_B_PORT,
+                                                  aes_key, changed, on_log=lambda t: None)
+            assert reply == "REJECTED", name
+            assert wait_until(lambda: len(tampered_alerts) == 1)
+            assert len(received_messages) == 0
+    finally:
+        eve.stop()
