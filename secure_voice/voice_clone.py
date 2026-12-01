@@ -34,7 +34,8 @@ DEFAULT_OUT = os.path.join(config.BASE_DIR, "fake.wav")
 
 
 def _api_key():
-    key = os.environ.get("ELEVENLABS_API_KEY", "").strip()
+    # strip stray quotes too: `setx KEY "sk_..."` sometimes stores the quotes.
+    key = os.environ.get("ELEVENLABS_API_KEY", "").strip().strip('"').strip("'")
     if not key:
         raise RuntimeError(
             "ELEVENLABS_API_KEY is not set. In PowerShell run:\n"
