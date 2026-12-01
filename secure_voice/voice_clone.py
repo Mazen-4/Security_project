@@ -63,7 +63,9 @@ def clone_voice(name, sample_paths, on_log=print):
     if response.status_code in (402, 403):
         raise RuntimeError("Voice cloning is not allowed on this plan (" + str(response.status_code)
                            + "). Instant Voice Cloning needs the Starter plan.")
-    response.raise_for_status()
+    if not response.ok:
+        raise RuntimeError("ElevenLabs refused the clone (" + str(response.status_code)
+                           + "). Its reason:\n   " + response.text.strip())
     voice_id = response.json()["voice_id"]
     on_log("Voice cloned. voice_id = " + voice_id)
     return voice_id
