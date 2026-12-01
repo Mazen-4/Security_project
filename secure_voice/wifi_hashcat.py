@@ -43,11 +43,13 @@ def _find_hashcat():
     return None
 
 
-def _run(hashcat, args, timeout=600):
+def _run(hashcat, args, timeout=600, capture=True):
     # hashcat must run from its OWN folder (it loads kernels next to the binary).
+    # capture=False lets hashcat print progress live (its first GPU run spends a
+    # minute or two compiling kernels - without visible output it looks frozen).
     return subprocess.run([hashcat] + args, cwd=os.path.dirname(hashcat),
-                          capture_output=True, text=True, timeout=timeout,
-                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                          capture_output=capture, text=True, timeout=timeout,
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) if capture else 0)
 
 
 def crack(hc22000_path, wordlist_path, on_log=print, timeout=600):
@@ -62,9 +64,10 @@ def crack(hc22000_path, wordlist_path, on_log=print, timeout=600):
     os.close(out_handle)
     try:
         on_log("Running hashcat (mode " + HASH_MODE + ") on the handshake ...")
+        on_log("(first run compiles GPU kernels - can take a minute or two; hashcat's own progress follows)")
         _run(hashcat, ["-m", HASH_MODE, "-a", "0", "--potfile-disable", "--force",
                        "--outfile", out_path, "--outfile-format", "2",
-                       hc22000_path, wordlist_path], timeout=timeout)
+                       hc22000_path, wordlist_path], timeout=timeout, capture=False)
         with open(out_path, "r", encoding="utf-8", errors="ignore") as f:
             password = f.read().strip().splitlines()
         if password:
