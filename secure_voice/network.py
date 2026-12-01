@@ -1,30 +1,30 @@
 # network.py
-# Sending and receiving ONE encrypted voice message over a TCP socket.
+# A LIVE voice CALL over a TCP socket (Advanced version).
 #
-# What happens for every voice message (A = sender, B = receiver):
+# Unlike the recorded-message version, here A keeps one connection open and streams
+# the microphone to B in small "frames" until it hangs up. B plays each frame as it
+# arrives, so it feels like a phone call.
+#
+# What happens in a call (A = caller, B = receiver):
 #
 #   A connects to B on port 12347
-#   1. B  -> A : B's RSA public key
-#   2. A  -> B : new AES key + HMAC key, encrypted with B's RSA public key   (Layer 3)
-#   3. A  -> B : the packet  =  IV + AES ciphertext of the audio + HMAC tag   (Layers 1 + 2)
-#   4. B  -> A : "OK" if the HMAC check passed, "REJECTED" if not
-#   connection is closed
+#   1. B -> A : B's RSA public key                              (once, at the start)
+#   2. A -> B : one random AES key, locked with B's RSA key     (once, at the start)
+#   then, over and over until A hangs up:
+#      A -> B : one frame = IV + AES ciphertext of ~0.5s of audio
+#   A closes the socket  ==  "I hung up".
 #
-# Every piece of data is sent as a "block":  [4 bytes length][the data]
-# so the other side knows exactly how many bytes to read.
+# There is ONLY ONE crypto layer: AES encrypts the audio. There is NO HMAC, so B
+# cannot tell a real frame from a forged one - that is the weakness this build is
+# meant to show (the attacker can inject the sender's cloned voice).
+#
+# Every piece of data is sent as a "block":  [4 bytes length][the data].
 
 import socket
 
 import config
 from crypto_aes import make_aes_key, aes_encrypt, aes_decrypt
-from crypto_hmac import make_hmac_key, hmac_sign, hmac_verify
 from crypto_rsa import make_rsa_keys, rsa_encrypt, rsa_decrypt
-
-
-class TamperedMessageError(Exception):
-    # Our own error type, raised when the HMAC check fails
-    # (it means someone changed the message on the way)
-    pass
 
 
 # =====================================================================
@@ -59,144 +59,133 @@ def receive_block(sock):
 
 
 # =====================================================================
-# Part 2: building and opening a protected packet (AES + HMAC)
+# Part 2: one audio frame = AES only (the single crypto layer)
 # =====================================================================
 
-def build_packet(aes_key, hmac_key, audio_bytes):
-    # Layer 1: encrypt the audio with AES
+def build_packet(aes_key, audio_bytes):
+    # Encrypt one frame of audio with AES. The packet is just IV + ciphertext.
+    # (The real project would also add an HMAC tag here; this build does NOT, on
+    # purpose, so B has no way to detect a forged or changed frame.)
     iv, ciphertext = aes_encrypt(aes_key, audio_bytes)
-
-    # Layer 2: sign (IV + ciphertext) with HMAC.
-    # We sign the ENCRYPTED data ("encrypt-then-MAC"), so the receiver can
-    # check it before decrypting anything.
-    tag = hmac_sign(hmac_key, iv + ciphertext)
-
-    # Packet layout:  [ IV 16 bytes ][ ciphertext ... ][ HMAC tag 32 bytes ]
-    return iv + ciphertext + tag
+    return iv + ciphertext
 
 
-def open_packet(aes_key, hmac_key, packet):
-    # A valid packet is at least: IV (16) + one AES block (16) + tag (32)
-    if len(packet) < config.AES_BLOCK_SIZE * 2 + config.HMAC_TAG_SIZE:
-        raise TamperedMessageError("Packet is too short")
-
-    # Cut the packet back into its 3 parts
-    iv = packet[:config.AES_BLOCK_SIZE]                                  # first 16 bytes
-    tag = packet[-config.HMAC_TAG_SIZE:]                                 # last 32 bytes
-    ciphertext = packet[config.AES_BLOCK_SIZE:-config.HMAC_TAG_SIZE]     # everything in between
-
-    # Layer 2: check the HMAC FIRST. If one bit was changed, stop here.
-    if not hmac_verify(hmac_key, iv + ciphertext, tag):
-        raise TamperedMessageError("HMAC verification FAILED - the message was changed")
-
-    # Layer 1: the message is untouched, so now we decrypt it
+def open_packet(aes_key, packet):
+    # Split off the IV (first 16 bytes) and decrypt the rest.
+    iv = packet[:config.AES_BLOCK_SIZE]
+    ciphertext = packet[config.AES_BLOCK_SIZE:]
     return aes_decrypt(aes_key, iv, ciphertext)
 
 
 # =====================================================================
-# Part 3: the SENDER side
+# Part 3: the CALLER side (A)
 # =====================================================================
 
-def send_voice_message(peer_ip, audio_bytes, log=print):
-    # log is the function used to show messages (print, or the GUI log box)
-    log("Connecting to " + peer_ip + ":" + str(config.PORT) + " ...")
+def start_call(peer_ip, log=print):
+    # Open the connection and do the one-time handshake.
+    # Returns (sock, aes_key) - then call send_frame() for each audio frame.
+    log("Calling " + peer_ip + ":" + str(config.PORT) + " ...")
     sock = socket.create_connection((peer_ip, config.PORT), timeout=config.TIMEOUT_SECONDS)
 
+    # Step 1: receive B's RSA public key
+    public_key = receive_block(sock)
+    log("Got B's RSA public key")
+
+    # Step 2: make one random AES key for this whole call and send it, locked with RSA
+    aes_key = make_aes_key()
+    send_block(sock, rsa_encrypt(public_key, aes_key))
+    log("Sent the AES key (locked with RSA) - call is live")
+    return sock, aes_key
+
+
+def send_frame(sock, aes_key, audio_bytes):
+    # Encrypt and send one frame of live audio.
+    send_block(sock, build_packet(aes_key, audio_bytes))
+
+
+def hang_up(sock):
+    # Closing the socket tells B the call is over.
     try:
-        # Step 1: receive the receiver's RSA public key
-        public_key = receive_block(sock)
-        log("Received the receiver's RSA public key")
-
-        # Step 2: make NEW random keys just for this message
-        aes_key = make_aes_key()
-        hmac_key = make_hmac_key()
-
-        # Step 3 (Layer 3): lock both keys with RSA and send them
-        encrypted_keys = rsa_encrypt(public_key, aes_key + hmac_key)
-        send_block(sock, encrypted_keys)
-        log("Sent the AES + HMAC keys (encrypted with RSA)")
-
-        # Step 4 (Layers 1 + 2): encrypt + sign the audio and send it
-        packet = build_packet(aes_key, hmac_key, audio_bytes)
-        send_block(sock, packet)
-        log("Sent the encrypted voice message (" + str(len(packet)) + " bytes)")
-
-        # Step 5: wait for the receiver's answer ("OK" or "REJECTED")
-        reply = receive_block(sock).decode()
-        log("Receiver replied: " + reply)
-        return reply
-
-    finally:
-        # Always close the socket, even if an error happened
         sock.close()
+    except OSError:
+        pass
 
 
-# =====================================================================
-# Part 4: the RECEIVER side
-# =====================================================================
-
-def receive_voice_message(conn, private_key, public_key, log=print):
-    # Step 1: send our RSA public key to the sender
-    send_block(conn, public_key)
-
-    # Step 2 (Layer 3): receive the encrypted keys and unlock them
-    # with our RSA private key
-    encrypted_keys = receive_block(conn)
-    keys = rsa_decrypt(private_key, encrypted_keys)
-    aes_key = keys[:config.AES_KEY_SIZE]     # first 32 bytes
-    hmac_key = keys[config.AES_KEY_SIZE:]    # last 32 bytes
-    log("Got the session keys (decrypted with our RSA private key)")
-
-    # Step 3: receive the packet
-    packet = receive_block(conn)
-    log("Received an encrypted voice message (" + str(len(packet)) + " bytes)")
-
-    # Step 4 (Layers 2 + 1): check the HMAC, then decrypt.
-    # Tell the sender the result either way.
+def run_call(peer_ip, frames, log=print):
+    # Convenience helper for the CLI: stream an iterable of audio frames, then hang up.
+    #   frames - any iterable that yields audio-byte frames (e.g. live mic frames)
+    sock, aes_key = start_call(peer_ip, log)
+    sent = 0
     try:
-        audio_bytes = open_packet(aes_key, hmac_key, packet)
-    except TamperedMessageError:
-        send_block(conn, b"REJECTED")
-        raise                                  # pass the error on to the caller
-    send_block(conn, b"OK")
-    return audio_bytes
+        for frame in frames:
+            send_frame(sock, aes_key, frame)
+            sent += 1
+    finally:
+        hang_up(sock)
+        log("Call ended (" + str(sent) + " frames sent)")
 
 
-def listen_for_messages(on_message, on_tampered, log=print):
-    # Wait for voice messages forever.
-    #   on_message(sender_ip, audio_bytes)  is called for every good message
-    #   on_tampered(sender_ip, error_text)  is called when the HMAC check fails
+# =====================================================================
+# Part 4: the RECEIVER side (B)
+# =====================================================================
 
-    # Make one RSA key pair for this whole listening session
-    log("Generating RSA-2048 key pair...")
+def accept_call(conn, private_key, public_key, log=print):
+    # Do the handshake for one incoming call and return the call's AES key.
+    send_block(conn, public_key)                       # Step 1: send our public key
+    encrypted_key = receive_block(conn)                # Step 2: receive the AES key...
+    aes_key = rsa_decrypt(private_key, encrypted_key)  # ...and unlock it with RSA
+    log("Call accepted - got the AES key")
+    return aes_key
+
+
+def receive_frames(conn, aes_key, on_frame, log=print):
+    # Decrypt and hand over every frame until the caller hangs up (socket closes).
+    count = 0
+    while True:
+        try:
+            packet = receive_block(conn)
+        except (ConnectionError, OSError):
+            break                                      # caller hung up
+        try:
+            audio_bytes = open_packet(aes_key, packet)
+        except Exception as error:
+            # A frame that will not decrypt (bad padding, etc.). Skip it and keep
+            # the call going rather than dropping the whole call.
+            log("Skipped a bad frame: " + str(error))
+            continue
+        count += 1
+        on_frame(audio_bytes)
+    log("Caller hung up (" + str(count) + " frames received)")
+
+
+def listen_for_calls(on_call_start, on_frame, on_call_end, log=print):
+    # Wait for incoming calls forever.
+    #   on_call_start(caller_ip)  - a new call began
+    #   on_frame(audio_bytes)     - one live audio frame arrived (already decrypted)
+    #   on_call_end(caller_ip)    - the call ended
+
+    # One RSA key pair for this whole listening session.
+    log("Generating the (tiny, demo-only) RSA key pair...")
     private_key, public_key = make_rsa_keys()
 
-    # Create the TCP server socket (same steps as in the course guide)
-    # Note: we do NOT use SO_REUSEADDR. On Windows it lets two programs listen
-    # on the same port at once, and messages would go to either one at random.
-    # Without it, a second program gets a clear "port already in use" error.
+    # Create the TCP server socket. No SO_REUSEADDR (same reasoning as the receiver
+    # in the other versions: avoid two programs grabbing the port at once).
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.bind(("0.0.0.0", config.PORT))    # 0.0.0.0 = accept from any network card
+    server.bind(("0.0.0.0", config.PORT))              # accept from any network card
     server.listen(1)
-    log("Listening on port " + str(config.PORT) + " ...")
+    log("Listening for calls on port " + str(config.PORT) + " ...")
 
     while True:
-        # Wait here until someone connects
         conn, address = server.accept()
-        sender_ip = address[0]
+        caller_ip = address[0]
         conn.settimeout(config.TIMEOUT_SECONDS)
-        log("Connection from " + sender_ip)
-
+        log("Incoming call from " + caller_ip)
         try:
-            audio_bytes = receive_voice_message(conn, private_key, public_key, log)
-            log("HMAC OK - message decrypted")
-            on_message(sender_ip, audio_bytes)
-        except TamperedMessageError as error:
-            log("!!! " + str(error))
-            on_tampered(sender_ip, str(error))
+            aes_key = accept_call(conn, private_key, public_key, log)
+            on_call_start(caller_ip)
+            receive_frames(conn, aes_key, on_frame, log)
         except Exception as error:
-            # Any other problem (connection dropped, timeout, wrong data...)
-            # We log it and keep listening for the next message.
-            log("Error while receiving: " + str(error))
+            log("Error during call: " + str(error))
         finally:
+            on_call_end(caller_ip)
             conn.close()

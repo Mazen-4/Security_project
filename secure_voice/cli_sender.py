@@ -1,33 +1,34 @@
 # cli_sender.py
-# A simple command-line sender (used for testing before the GUI exists).
+# A simple command-line CALLER (used for testing before/without the GUI).
+# It opens a live call to the receiver and streams your microphone until you
+# press Enter to hang up.
 #
-# Run one of these:
-#   python cli_sender.py <receiver_ip>                 -> records 10 seconds from the mic, then sends
-#   python cli_sender.py <receiver_ip> <file.wav>      -> sends an existing .wav file
-#
-# Example:  python cli_sender.py 127.0.0.1 mic_test.wav
+# Run:  python cli_sender.py <receiver_ip>
+# Example:  python cli_sender.py 127.0.0.1
 
 import sys
+import threading
 
-from audio import record_audio, load_wav, audio_length_seconds
-from network import send_voice_message
+from audio import mic_frames
+from network import run_call
 
-
-# Check that the user gave at least the receiver's IP
 if len(sys.argv) < 2:
-    print("Usage: python cli_sender.py <receiver_ip> [file.wav]")
+    print("Usage: python cli_sender.py <receiver_ip>")
     sys.exit(1)
 
 receiver_ip = sys.argv[1]
 
-if len(sys.argv) >= 3:
-    # A .wav file was given: load it
-    audio_bytes = load_wav(sys.argv[2])
-else:
-    # No file given: record from the microphone
-    input("Press Enter to start recording 10 seconds...")
-    print("Recording... speak now!")
-    audio_bytes = record_audio(10)
+# A flag the Enter-key watcher sets to stop the mic (ends the call).
+stop_event = threading.Event()
 
-print("Sending", round(audio_length_seconds(audio_bytes), 1), "seconds of audio")
-send_voice_message(receiver_ip, audio_bytes)
+
+def wait_for_enter():
+    input()                 # blocks until the user presses Enter
+    stop_event.set()
+
+
+print("Calling", receiver_ip, "- speak now. Press Enter to hang up.")
+threading.Thread(target=wait_for_enter, daemon=True).start()
+
+# Stream live mic frames until Enter is pressed, then hang up.
+run_call(receiver_ip, mic_frames(stop_event))

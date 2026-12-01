@@ -45,6 +45,58 @@ def record_audio(max_seconds, stop_event=None):
     return b"".join(chunks)
 
 
+# ---------------------------------------------------------------
+# LIVE CALL helpers (Advanced version): stream the mic frame by frame, and play
+# frames as they arrive, instead of recording one whole message first.
+# ---------------------------------------------------------------
+
+def mic_frames(stop_event):
+    # A generator: open the microphone and keep yielding one "frame" of audio at a
+    # time (FRAME_CHUNKS mic chunks joined together, ~0.5s). Stops when the caller
+    # sets stop_event (pressed "Hang up"). Always closes the mic at the end.
+    p = pyaudio.PyAudio()
+    stream = p.open(format=pyaudio.paInt16,
+                    channels=config.CHANNELS,
+                    rate=config.SAMPLE_RATE,
+                    input=True,
+                    frames_per_buffer=config.CHUNK)
+    try:
+        while not stop_event.is_set():
+            chunks = []
+            for _ in range(config.FRAME_CHUNKS):
+                if stop_event.is_set():
+                    break
+                chunks.append(stream.read(config.CHUNK))
+            if chunks:
+                yield b"".join(chunks)
+    finally:
+        stream.stop_stream()
+        stream.close()
+        p.terminate()
+
+
+def open_speaker():
+    # Open a speaker stream for playing live frames. Returns (p, stream); pass them
+    # to play_frame() for each frame, then close_speaker() when the call ends.
+    p = pyaudio.PyAudio()
+    stream = p.open(format=pyaudio.paInt16,
+                    channels=config.CHANNELS,
+                    rate=config.SAMPLE_RATE,
+                    output=True)
+    return p, stream
+
+
+def play_frame(stream, audio_bytes):
+    # Play one live frame on an already-open speaker stream.
+    stream.write(audio_bytes)
+
+
+def close_speaker(p, stream):
+    stream.stop_stream()
+    stream.close()
+    p.terminate()
+
+
 def play_audio(audio_bytes):
     # Play raw PCM bytes on the speakers (waits until playing is finished)
     p = pyaudio.PyAudio()

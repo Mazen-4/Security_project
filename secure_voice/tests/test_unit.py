@@ -1,130 +1,97 @@
 # test_unit.py
-# Unit tests: each test checks ONE small piece of the crypto layers alone.
+# Unit tests: each test checks ONE small piece of the crypto alone.
+# Advanced version = ONE layer (AES) + a deliberately TINY RSA to deliver the key.
+# There is no HMAC any more, so there is nothing here that detects tampering.
 # Run from the secure_voice folder with:   python -m pytest tests/test_unit.py -v
 
 import os
 import pytest
 
+from Crypto.PublicKey import RSA
+
+import config
 from crypto_aes import make_aes_key, aes_encrypt, aes_decrypt
-from crypto_hmac import make_hmac_key, hmac_sign, hmac_verify
 from crypto_rsa import make_rsa_keys, rsa_encrypt, rsa_decrypt
+from network import build_packet, open_packet
 
 
-# ======================= AES tests (Layer 1) =======================
+# ======================= AES tests (the one real layer) =======================
 
 def test_01_aes_encrypt_then_decrypt():
     # Encrypting then decrypting with the same key must give back the original
     key = make_aes_key()
-    fake_audio = os.urandom(2048)          # random bytes standing in for audio
-
+    fake_audio = os.urandom(2048)
     iv, ciphertext = aes_encrypt(key, fake_audio)
-    result = aes_decrypt(key, iv, ciphertext)
-
-    assert result == fake_audio
-    assert ciphertext != fake_audio        # the ciphertext must not be the plain audio
+    assert aes_decrypt(key, iv, ciphertext) == fake_audio
+    assert ciphertext != fake_audio
 
 
-def test_02_aes_wrong_key_fails():
-    # Decrypting with a different key must NOT give back the original audio
-    right_key = make_aes_key()
-    wrong_key = make_aes_key()
-    fake_audio = os.urandom(2048)
-
-    iv, ciphertext = aes_encrypt(right_key, fake_audio)
-
-    # With the wrong key, unpad() usually raises ValueError.
-    # In the rare case it does not, the output is still garbage.
-    try:
-        result = aes_decrypt(wrong_key, iv, ciphertext)
-        assert result != fake_audio
-    except ValueError:
-        pass  # expected: the wrong key was detected
+def test_02_aes_key_is_128_bit():
+    # AES-128: the key is 16 bytes (small enough to fit in the tiny RSA block)
+    assert len(make_aes_key()) == 16
+    assert config.AES_KEY_SIZE == 16
 
 
-def test_03_aes_empty_input():
-    # Edge case: an empty message must still encrypt and decrypt correctly
-    key = make_aes_key()
-
-    iv, ciphertext = aes_encrypt(key, b"")
-    result = aes_decrypt(key, iv, ciphertext)
-
-    assert result == b""
-    assert len(ciphertext) == 16           # one full block of padding only
-
-
-def test_04_aes_same_audio_gives_different_ciphertext():
-    # Because the IV is random each time, encrypting the same audio twice
-    # gives two different ciphertexts (an eavesdropper cannot spot repeats)
+def test_03_aes_same_audio_gives_different_ciphertext():
+    # A random IV each time -> the same audio encrypts to different bytes
     key = make_aes_key()
     fake_audio = os.urandom(2048)
-
-    iv1, ciphertext1 = aes_encrypt(key, fake_audio)
-    iv2, ciphertext2 = aes_encrypt(key, fake_audio)
-
-    assert iv1 != iv2
-    assert ciphertext1 != ciphertext2
+    iv1, c1 = aes_encrypt(key, fake_audio)
+    iv2, c2 = aes_encrypt(key, fake_audio)
+    assert iv1 != iv2 and c1 != c2
 
 
-# ======================= HMAC tests (Layer 2) =======================
+# ======================= tiny RSA tests (key delivery) =======================
 
-def test_05_hmac_valid_tag():
-    # A message with its correct tag must pass verification
-    key = make_hmac_key()
-    message = os.urandom(2048)
-
-    tag = hmac_sign(key, message)
-
-    assert len(tag) == 32
-    assert hmac_verify(key, message, tag) == True
-
-
-def test_06_hmac_detects_bit_flip():
-    # This is exactly what the MITM bit-flip attack does:
-    # flip ONE bit in the message -> verification must fail
-    key = make_hmac_key()
-    message = os.urandom(2048)
-    tag = hmac_sign(key, message)
-
-    tampered = bytearray(message)          # make a changeable copy
-    tampered[100] = tampered[100] ^ 0x01   # flip the lowest bit of byte 100
-
-    assert hmac_verify(key, bytes(tampered), tag) == False
-
-
-def test_07_hmac_wrong_key_fails():
-    # An attacker without the right key cannot make a valid tag
-    real_key = make_hmac_key()
-    attacker_key = make_hmac_key()
-    message = os.urandom(2048)
-
-    fake_tag = hmac_sign(attacker_key, message)
-
-    assert hmac_verify(real_key, message, fake_tag) == False
-
-
-# ======================= RSA tests (Layer 3) =======================
-
-def test_08_rsa_key_exchange():
-    # The sender encrypts the AES key + HMAC key with the receiver's public key.
-    # The receiver must get back exactly the same two keys.
+def test_04_rsa_key_exchange():
+    # The caller locks the 16-byte AES key with B's public key; B gets it back.
     private_key, public_key = make_rsa_keys()
     aes_key = make_aes_key()
-    hmac_key = make_hmac_key()
-
-    encrypted_keys = rsa_encrypt(public_key, aes_key + hmac_key)
-    decrypted_keys = rsa_decrypt(private_key, encrypted_keys)
-
-    assert decrypted_keys[:32] == aes_key  # first 32 bytes = AES key
-    assert decrypted_keys[32:] == hmac_key # last 32 bytes = HMAC key
+    encrypted = rsa_encrypt(public_key, aes_key)
+    assert rsa_decrypt(private_key, encrypted) == aes_key
 
 
-def test_09_rsa_wrong_private_key_fails():
-    # Someone with a different private key (like the MITM) cannot read the keys
+def test_05_rsa_wrong_private_key_fails():
+    # A different private key (the attacker's) cannot unlock the AES key
     receiver_private, receiver_public = make_rsa_keys()
     attacker_private, attacker_public = make_rsa_keys()
-    secret_keys = os.urandom(64)
-
-    encrypted_keys = rsa_encrypt(receiver_public, secret_keys)
-
+    encrypted = rsa_encrypt(receiver_public, make_aes_key())
     with pytest.raises(ValueError):
-        rsa_decrypt(attacker_private, encrypted_keys)
+        rsa_decrypt(attacker_private, encrypted)
+
+
+def test_06_rsa_modulus_is_tiny_on_purpose():
+    # The whole point: the modulus is ~256-bit, small enough for yafu to factor.
+    # (A safe key would be 2048-bit.)
+    public_key = make_rsa_keys()[1]
+    n_bits = RSA.import_key(public_key).n.bit_length()
+    assert n_bits <= config.RSA_KEY_BITS + 2      # about 256 bits, never thousands
+
+
+# ================== single-layer packet (no integrity) ==================
+
+def test_07_packet_round_trip_and_has_no_tag():
+    # One frame -> packet -> back to the same frame. The packet is only IV +
+    # ciphertext (no 32-byte HMAC tag on the end like the secure version has).
+    key = make_aes_key()
+    frame = os.urandom(4096)
+    packet = build_packet(key, frame)
+    assert open_packet(key, packet) == frame
+    # Packet = IV(16) + ciphertext(a multiple of 16). At most one 16-byte pad block
+    # is added, and there is NO 32-byte HMAC tag on the end (the secure version has
+    # one). So the packet is never 32+ bytes longer than the padded audio.
+    assert (len(packet) - 16) % 16 == 0
+    assert len(packet) <= 16 + len(frame) + 16
+
+
+def test_08_tampering_is_not_detected():
+    # THE weakness this build shows: change a byte in transit and B has no way to
+    # notice. Flipping an IV byte corrupts the audio but still decrypts cleanly -
+    # there is no integrity check to raise an alarm.
+    key = make_aes_key()
+    frame = os.urandom(4096)
+    packet = bytearray(build_packet(key, frame))
+    packet[0] = packet[0] ^ 0x01                  # flip a bit in the IV
+    result = open_packet(key, bytes(packet))      # does NOT raise "tampered"
+    assert len(result) == len(frame)              # same length, silently wrong bytes
+    assert result != frame

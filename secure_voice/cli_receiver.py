@@ -1,39 +1,32 @@
 # cli_receiver.py
-# A simple command-line receiver (used for testing before the GUI exists).
-# It waits for voice messages, saves each one as a .wav file and plays it.
+# A simple command-line RECEIVER (used for testing before/without the GUI).
+# It waits for an incoming call and plays the caller's voice live as it arrives.
 #
 # Run:  python cli_receiver.py
 # Stop: Ctrl+C
 
-import os
-import time
+from audio import open_speaker, play_frame, close_speaker
+from network import listen_for_calls
 
-import config
-from audio import save_wav, play_audio, audio_length_seconds
-from network import listen_for_messages
-
-
-def when_message_arrives(sender_ip, audio_bytes):
-    # Save the message with the time in its name, e.g. received/12-30-05_from_10.0.0.5.wav
-    filename = time.strftime("%H-%M-%S") + "_from_" + sender_ip + ".wav"
-    path = os.path.join(config.RECEIVED_FOLDER, filename)
-    save_wav(path, audio_bytes)
-
-    print("Saved", round(audio_length_seconds(audio_bytes), 1), "seconds of audio to", path)
-    print("Playing...")
-    play_audio(audio_bytes)
-    print("Finished playing. Waiting for the next message...")
+# One speaker stream, opened when a call starts and closed when it ends.
+speaker = {"p": None, "stream": None}
 
 
-def when_message_tampered(sender_ip, error_text):
-    print("############################################")
-    print("  ALERT: message from", sender_ip, "was TAMPERED")
-    print("  ", error_text)
-    print("  The message was rejected and NOT played.")
-    print("############################################")
+def on_call_start(caller_ip):
+    print("Call from", caller_ip, "- playing live. (Ctrl+C to quit.)")
+    speaker["p"], speaker["stream"] = open_speaker()
 
 
-# Make sure the folder for received messages exists
-os.makedirs(config.RECEIVED_FOLDER, exist_ok=True)
+def on_frame(audio_bytes):
+    # Each decrypted live frame is played immediately.
+    play_frame(speaker["stream"], audio_bytes)
 
-listen_for_messages(when_message_arrives, when_message_tampered)
+
+def on_call_end(caller_ip):
+    if speaker["stream"] is not None:
+        close_speaker(speaker["p"], speaker["stream"])
+        speaker["p"], speaker["stream"] = None, None
+    print("Call ended. Waiting for the next call...")
+
+
+listen_for_calls(on_call_start, on_frame, on_call_end)

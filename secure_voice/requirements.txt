@@ -7,3 +7,8 @@ customtkinter==5.2.2
 # scapy also needs Npcap installed (https://npcap.com) and C run as Administrator.
 scapy==2.8.0
 pydivert==4.0.1
+
+# Advanced version only: calls the ElevenLabs REST API to make the cloned-voice
+# clip (voice_clone.py). Asks ElevenLabs for raw 16 kHz PCM so no audio converter
+# (ffmpeg) is ever needed - it matches the project's SAMPLE_RATE exactly.
+requests==2.32.3
