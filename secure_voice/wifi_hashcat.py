@@ -86,6 +86,7 @@ def _parse_example(text):
     #   Example.Pass.......: hashcat
     hash_str, password = None, None
     for line in text.splitlines():
+        line = line.strip()   # real hashcat output indents these lines with 2 spaces
         if line.startswith("Example.Hash") and "Format" not in line and ":" in line:
             hash_str = line.split(":", 1)[1].strip()
         elif line.startswith("Example.Pass") and ":" in line:
