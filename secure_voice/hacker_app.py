@@ -20,6 +20,7 @@
 # Same threading idea as app.py: slow jobs run in background threads and drop
 # "events" into a queue; the window reads that queue every 100 ms.
 
+import os
 import math
 import struct
 import threading
@@ -368,6 +369,38 @@ def on_decrypt_click():
     start_thread(decrypt_job)
 
 
+def inject_job(b_ip, wav_path):
+    # Call B and stream a pre-made cloned-voice clip. With no HMAC, B accepts it.
+    try:
+        audio = load_wav(wav_path)
+    except Exception as error:
+        on_log("Cannot load the cloned clip (" + wav_path + "): " + str(error))
+        events.put(("inject_done", None))
+        return
+    frame_bytes = config.FRAME_CHUNKS * config.CHUNK * config.SAMPLE_WIDTH
+    frames = [audio[i:i + frame_bytes] for i in range(0, len(audio), frame_bytes)]
+    try:
+        on_log("Calling B (" + b_ip + ") and streaming the cloned voice as if it were A ...")
+        network.run_call(b_ip, frames, on_log)
+        events.put(("injected", wav_path))
+    except Exception as error:
+        on_log("Injection failed: " + str(error))
+        events.put(("inject_done", None))
+
+
+def on_inject_click():
+    b = b_entry.get().strip() or selected_b
+    if not b:
+        on_log("Pick or type victim B (the receiver) first.")
+        return
+    path = inject_entry.get().strip()
+    if not path:
+        on_log("Enter the cloned .wav path (make it first with voice_clone.py).")
+        return
+    inject_button.configure(state="disabled", text="Injecting ...")
+    start_thread(inject_job, (b, path))
+
+
 # ===================================================================
 # Window updates
 # ===================================================================
@@ -494,6 +527,25 @@ def add_decrypted_row(wav_path):
                  wraplength=460).pack(fill="x", padx=14, pady=(0, 10))
 
 
+def add_inject_row(wav_path):
+    # An amber "forgery delivered" card with a Play button (local preview of the clip).
+    empty_feed_label.pack_forget()
+    _stream["card"] = None
+    card = ctk.CTkFrame(feed_list, fg_color="#241c10", corner_radius=10, border_width=1, border_color=AMBER)
+    card.pack(fill="x", pady=(6, 10), padx=2)
+    top = ctk.CTkFrame(card, fg_color="transparent")
+    top.pack(fill="x", padx=12, pady=(10, 2))
+    ctk.CTkLabel(top, text="  IMPERSONATED A  ", height=22, corner_radius=11, fg_color=AMBER,
+                 text_color="white", font=FONT_SMALL_BOLD).pack(side="left")
+    ctk.CTkButton(top, text="▶  hear the fake clip", width=150, height=24, corner_radius=6,
+                  fg_color="#3a2d10", hover_color="#4a3a16", font=FONT_SMALL_BOLD,
+                  command=lambda: start_thread(play_static, (wav_path,))).pack(side="right")
+    ctk.CTkLabel(card, text="Streamed a cloned-voice clip to B as a call. With no HMAC and no real "
+                 "authentication, B played it as if A had spoken - a forged message B trusts.",
+                 text_color="#fde68a", font=FONT_SMALL, justify="left", anchor="w",
+                 wraplength=460).pack(fill="x", padx=14, pady=(0, 10))
+
+
 def add_result_row(reply_text, was_attack):
     if was_attack and reply_text == "REJECTED":
         text = "INTEGRITY HELD:  our tampering was caught - B rejected the forged audio."
@@ -582,6 +634,13 @@ def check_events():
 
         elif kind == "decrypt_done":
             decrypt_button.configure(state="normal", text="Break RSA & hear the call")
+
+        elif kind == "injected":
+            inject_button.configure(state="normal", text="Call B with the cloned voice")
+            add_inject_row(event[1])
+
+        elif kind == "inject_done":
+            inject_button.configure(state="normal", text="Call B with the cloned voice")
 
     window.after(100, check_events)
 
@@ -764,6 +823,19 @@ decrypt_button = ctk.CTkButton(control_card, text="Break RSA & hear the call", c
                                height=40, corner_radius=10, fg_color=PURPLE, hover_color="#7c3aed",
                                font=FONT_BOLD)
 decrypt_button.pack(fill="x", padx=18, pady=(0, 16))
+
+# Card: impersonate A with a cloned-voice clip (made earlier with voice_clone.py).
+inject_card = make_card(left_column, "3 · Impersonate A",
+                        "Stream a cloned-voice clip to B - with no HMAC, B accepts it as A")
+inject_card.pack(fill="x", pady=(16, 0))
+inject_entry = ctk.CTkEntry(inject_card, height=34, fg_color=ROW_BG, border_color=BORDER,
+                            text_color=TEXT, font=FONT_TEXT)
+inject_entry.insert(0, os.path.join(config.BASE_DIR, "fake.wav"))
+inject_entry.pack(fill="x", padx=18, pady=(0, 8))
+inject_button = ctk.CTkButton(inject_card, text="Call B with the cloned voice", command=on_inject_click,
+                              height=40, corner_radius=10, fg_color=AMBER, hover_color="#d97706",
+                              font=FONT_BOLD)
+inject_button.pack(fill="x", padx=18, pady=(0, 16))
 
 # ---- Right column: capture feed + log ----
 right_column = ctk.CTkFrame(body, fg_color="transparent")
