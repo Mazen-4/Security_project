@@ -8,9 +8,9 @@
 #   2. Pick the victim SENDER (A) and the victim RECEIVER (B).
 #   3. "Get in the middle": C poisons A's and B's ARP tables (arp_mitm.py), so A's
 #      traffic - still addressed to B's real IP - is diverted to C and relayed on.
-#   4. Watch every captured block appear in the feed:
-#         PASSIVE  -> we see only AES noise (confidentiality holds).
-#         ACTIVE   -> flip one byte, B's HMAC rejects it (integrity holds).
+#   4. Watch the live call appear in the feed:
+#         PASSIVE  -> we record only AES static (until we break the tiny RSA key).
+#         ACTIVE   -> corrupt the audio; B can't tell (this build has no HMAC).
 #
 # If the hotspot blocks ARP spoofing (some do), use "Localhost lab" for a
 # guaranteed, identical-looking demo on this one laptop.
@@ -157,49 +157,61 @@ def make_test_tone(seconds):
 
 def local_lab_job():
     # A guaranteed, network-free rehearsal: A, B and C all on this one laptop.
-    #   B listens on 12371,  C (proxy) on 12372,  A sends to 12372.
+    #   B listens on 12371,  C (proxy) on 12372,  A calls 12372.
     global proxy, mode
     B_PORT, C_PORT = 12371, 12372
-    good, tampered = [], []
+    received = []            # frames B decoded (its on_frame callback)
     mode = "local"
     events.put(("started", "local"))
     try:
-        # Start receiver B
+        # Start receiver B (auto-answers calls, collects decoded frames).
         config.PORT = B_PORT
-        start_thread(lambda: network.listen_for_messages(
-            on_message=lambda ip, audio: good.append(audio),
-            on_tampered=lambda ip, err: tampered.append(err),
+        start_thread(lambda: network.listen_for_calls(
+            on_call_start=lambda ip: None,
+            on_frame=received.append,
+            on_call_end=lambda ip: None,
             log=lambda text: None))
         on_log("Localhost lab: receiver B started on port " + str(B_PORT) + " (generating RSA keys ...)")
         time.sleep(1.8)
 
-        # Start our proxy pointing at B
+        # Start our proxy pointing at B.
         proxy = MitmProxy(receiver_ip="127.0.0.1", forward_port=B_PORT, listen_port=C_PORT,
                           on_log=on_log, on_capture=on_capture, on_result=on_result,
                           get_attack_mode=lambda: _lab_attack[0])
         start_thread(proxy.serve_forever)
         time.sleep(0.6)
 
+        # A "call" = a tone split into ~0.5s frames, streamed to C (= config.PORT).
         tone = make_test_tone(4)
-        config.PORT = C_PORT                 # A sends to C (it thinks C is the receiver)
+        frame_bytes = config.FRAME_CHUNKS * config.CHUNK * config.SAMPLE_WIDTH
+        frames = [tone[i:i + frame_bytes] for i in range(0, len(tone), frame_bytes)]
+        config.PORT = C_PORT                 # A calls C (it thinks C is the receiver)
 
-        # Run 1: PASSIVE
+        # Run 1: PASSIVE - C just relays; B hears the real tone.
         on_log("")
         on_log("===== Localhost lab, run 1: PASSIVE (eavesdrop only) =====")
         _lab_attack[0] = False
-        network.send_voice_message("127.0.0.1", tone, log=lambda text: None)
-        time.sleep(1.2)
+        received.clear()
+        network.run_call("127.0.0.1", frames, log=lambda text: None)
+        time.sleep(1.0)
+        intact = (b"".join(received) == b"".join(frames))
+        on_log("B received " + str(len(received)) + " frames; audio INTACT: " + str(intact)
+               + "  (AES held - C only saw static).")
 
-        # Run 2: ACTIVE
+        # Run 2: ACTIVE - C corrupts each frame; B never notices (no HMAC).
         on_log("")
-        on_log("===== Localhost lab, run 2: ACTIVE (flip one byte) =====")
+        on_log("===== Localhost lab, run 2: ACTIVE (corrupt the live audio) =====")
         _lab_attack[0] = True
-        network.send_voice_message("127.0.0.1", tone, log=lambda text: None)
-        time.sleep(1.2)
+        received.clear()
+        network.run_call("127.0.0.1", frames, log=lambda text: None)
+        time.sleep(1.0)
+        corrupted = (b"".join(received) != b"".join(frames))
+        on_log("B received " + str(len(received)) + " frames; audio CORRUPTED: " + str(corrupted)
+               + "  (no HMAC, so B accepted the garbage without complaint).")
 
         on_log("")
-        on_log("Localhost lab finished. B accepted " + str(len(good))
-                + " message(s) and rejected " + str(len(tampered)) + " tampered one(s).")
+        on_log("Localhost lab finished. Captured files are in the 'captured' folder - "
+               "ready for the RSA break + decrypt step.")
     except Exception as error:
         on_log("Localhost lab error: " + str(error))
     finally:
@@ -292,7 +304,7 @@ def choose_b(ip):
 def on_mode_change(value):
     global attack_active
     attack_active = (value == "Active  (tamper)")
-    tag = "ACTIVE - will flip a byte and get B to REJECT" if attack_active \
+    tag = "ACTIVE - corrupt the live audio; B can't detect it (no HMAC)" if attack_active \
         else "PASSIVE - capture only, A and B stay unaware"
     mode_hint.configure(text=tag, text_color=RED if attack_active else AMBER)
 
@@ -368,13 +380,49 @@ def add_log(text):
     log_box.configure(state="disabled")
 
 
+# The live voice stream is hundreds of frames - we show them as ONE row whose
+# counter ticks up, instead of flooding the feed with a card per frame.
+_stream = {"card": None}
+
+
+def _add_or_update_stream(data):
+    if _stream["card"] is None:
+        card = ctk.CTkFrame(feed_list, fg_color=ROW_BG, corner_radius=10)
+        card.pack(fill="x", pady=4, padx=2)
+        top = ctk.CTkFrame(card, fg_color="transparent")
+        top.pack(fill="x", padx=12, pady=(10, 2))
+        ctk.CTkLabel(top, text="  LIVE VOICE STREAM  ", height=22, corner_radius=11,
+                     fg_color=RED, text_color="white", font=FONT_SMALL_BOLD).pack(side="left")
+        _stream["count_label"] = ctk.CTkLabel(top, text="", text_color=TEXT_MUTED, font=FONT_SMALL)
+        _stream["count_label"].pack(side="left", padx=10)
+        ctk.CTkLabel(card, text="A's voice, frame by frame - AES-128 ciphertext, pure static to us "
+                     "until the RSA key is broken.", text_color=TEXT_MUTED, font=FONT_SMALL,
+                     justify="left", anchor="w", wraplength=440).pack(fill="x", padx=12, pady=(0, 4))
+        _stream["hex_label"] = ctk.CTkLabel(card, text="", text_color="#a7f3d0", font=FONT_MONO,
+                                            justify="left", anchor="w", wraplength=440)
+        _stream["hex_label"].pack(fill="x", padx=12, pady=(0, 10))
+        _stream["card"] = card
+        _stream["count"] = 0
+    _stream["count"] += 1
+    _stream["count_label"].configure(
+        text=str(_stream["count"]) + " frames  ·  " + str(len(data)) + " bytes each")
+    _stream["hex_label"].configure(text=data[:32].hex(" ") + "  ...")
+
+
 def add_capture_row(kind, data, description, noise_path):
     empty_feed_label.pack_forget()
 
+    if kind == "frame":
+        _add_or_update_stream(data)
+        return
+
+    # pubkey / sealedkey / recorded each start a fresh card (and close any open
+    # stream row so the next call's stream starts clean).
+    _stream["card"] = None
     label_text, accent = {
-        "pubkey": ("RSA PUBLIC KEY", PURPLE),
-        "keys":   ("RSA-SEALED SESSION KEYS", AMBER),
-        "voice":  ("VOICE  -  AES-256 CIPHERTEXT", RED),
+        "pubkey":    ("RSA PUBLIC KEY (tiny!)", PURPLE),
+        "sealedkey": ("RSA-SEALED AES KEY", AMBER),
+        "recorded":  ("CALL RECORDED", RED),
     }.get(kind, ("DATA", TEXT_MUTED))
 
     card = ctk.CTkFrame(feed_list, fg_color=ROW_BG, corner_radius=10)
@@ -386,7 +434,7 @@ def add_capture_row(kind, data, description, noise_path):
                  fg_color=accent, text_color="white", font=FONT_SMALL_BOLD).pack(side="left")
     ctk.CTkLabel(top, text=str(len(data)) + " bytes", text_color=TEXT_MUTED,
                  font=FONT_SMALL).pack(side="left", padx=10)
-    if kind == "voice" and noise_path:
+    if kind == "recorded" and noise_path:
         ctk.CTkButton(top, text="hear the static", width=110, height=24, corner_radius=6,
                       fg_color="#3a2d3f", hover_color="#4a3a50", font=FONT_SMALL_BOLD,
                       command=lambda: start_thread(play_static, (noise_path,))).pack(side="right")
@@ -675,7 +723,7 @@ feed_card = make_card(right_column, "Captured traffic", "What crosses the wire -
 feed_card.grid(row=0, column=0, sticky="nsew")
 feed_list = ctk.CTkScrollableFrame(feed_card, fg_color="transparent")
 feed_list.pack(fill="both", expand=True, padx=12, pady=(0, 12))
-empty_feed_label = ctk.CTkLabel(feed_list, text="Nothing captured yet - start the attack, then have A send a message",
+empty_feed_label = ctk.CTkLabel(feed_list, text="Nothing captured yet - start the attack, then have A place a call",
                                 text_color=TEXT_MUTED, font=FONT_TEXT)
 empty_feed_label.pack(pady=30)
 

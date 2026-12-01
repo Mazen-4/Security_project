@@ -10,8 +10,10 @@
 # so it only has to be trusted once.
 #
 # Two modes:
-#   python mitm.py <receiver_B_ip>          PASSIVE: forward everything untouched.
-#   python mitm.py <receiver_B_ip> flip     ACTIVE : flip one byte -> B rejects it.
+#   python mitm.py <receiver_B_ip>          PASSIVE: relay + record the whole call.
+#   python mitm.py <receiver_B_ip> flip     ACTIVE : corrupt each frame (no HMAC, so
+#                                                    B can't detect it - it just plays
+#                                                    garbage).
 #
 # Stop with Ctrl+C.
 
@@ -35,7 +37,7 @@ def main():
 
     print("=" * 62)
     print("  MITM proxy (Laptop C / Eve)  -  command line")
-    print("  Mode   : " + ("ACTIVE bit-flip attack" if attack_mode else "PASSIVE capture + relay"))
+    print("  Mode   : " + ("ACTIVE - corrupt the live audio" if attack_mode else "PASSIVE capture + relay"))
     print("  Forward: A  ->  this laptop  ->  B (" + receiver_B_ip + ")")
     print("=" * 62)
 
