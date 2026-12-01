@@ -56,7 +56,10 @@ def clone_voice(name, sample_paths, on_log=print):
         for _, (_, handle, _) in files:
             handle.close()
     if response.status_code == 401:
-        raise RuntimeError("ElevenLabs rejected the API key (401). Check ELEVENLABS_API_KEY.")
+        # show ElevenLabs' own reason - 401 covers a bad key, a key missing the
+        # voices_write permission, AND a free-tier account flagged for cloning.
+        raise RuntimeError("ElevenLabs rejected the request (401). Its reason:\n   "
+                           + response.text.strip())
     if response.status_code in (402, 403):
         raise RuntimeError("Voice cloning is not allowed on this plan (" + str(response.status_code)
                            + "). Instant Voice Cloning needs the Starter plan.")
