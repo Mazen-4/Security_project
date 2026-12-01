@@ -1,0 +1,177 @@
+12/01/26 18:49:22, 
+12/01/26 18:49:22, ****************************
+12/01/26 18:49:22, Starting factorization of 91
+12/01/26 18:49:22, using pretesting plan: normal
+12/01/26 18:49:22, no tune info: using qs/gnfs crossover of 95 digits
+12/01/26 18:49:22, no tune info: using qs/snfs crossover of 95 digits
+12/01/26 18:49:22, ****************************
+12/01/26 18:49:22, div: found prime factor = 7
+12/01/26 18:49:22, div: found prime factor = 13
+12/01/26 18:49:22, Total factoring time = 0.0045 seconds
+12/01/26 18:49:37, 
+12/01/26 18:49:37, ****************************
+12/01/26 18:49:37, Starting factorization of 56548880909468617043156195229325106913046030719882791083420099709318551387111
+12/01/26 18:49:37, using pretesting plan: normal
+12/01/26 18:49:37, no tune info: using qs/gnfs crossover of 95 digits
+12/01/26 18:49:37, no tune info: using qs/snfs crossover of 95 digits
+12/01/26 18:49:37, ****************************
+12/01/26 18:49:37, rho: x^2 + 3, starting 1000 iterations on C77
+12/01/26 18:49:37, rho: x^2 + 2, starting 1000 iterations on C77
+12/01/26 18:49:37, rho: x^2 + 1, starting 1000 iterations on C77
+12/01/26 18:49:38, pm1: starting B1 = 150K, B2 = gmp-ecm default on C77
+12/01/26 18:49:38, current ECM pretesting depth: 0.000000
+12/01/26 18:49:38, scheduled 34 curves at B1=2000 toward target pretesting depth of 23.692308
+12/01/26 18:49:38, Finished 34 curves using GMP-ECM method on C77 input, B1=2k, B2=gmp-ecm default
+12/01/26 18:49:38, current ECM pretesting depth: 15.132605
+12/01/26 18:49:38, scheduled 86 curves at B1=11000 toward target pretesting depth of 23.692308
+12/01/26 18:49:39, Finished 86 curves using GMP-ECM method on C77 input, B1=11k, B2=gmp-ecm default
+12/01/26 18:49:39, current ECM pretesting depth: 20.232476
+12/01/26 18:49:39, scheduled 148 curves at B1=50000 toward target pretesting depth of 23.692308
+12/01/26 18:49:48, Finished 148 curves using GMP-ECM method on C77 input, B1=50k, B2=gmp-ecm default
+12/01/26 18:49:48, final ECM pretested depth: 23.690419
+12/01/26 18:49:48, scheduler: switching to sieve method
+12/01/26 18:49:48, starting SIQS on c77: 56548880909468617043156195229325106913046030719882791083420099709318551387111
+12/01/26 18:49:48, random seed: 14576871326624128674
+12/01/26 18:49:48, ==== sieve params ====
+12/01/26 18:49:48, n = 77 digits, 255 bits
+12/01/26 18:49:48, factor base: 34960 primes (max prime = 884269)
+12/01/26 18:49:48, single large prime cutoff: 79584210 (90 * pmax)
+12/01/26 18:49:48, double large prime range from 781931664361 to 413551673596542
+12/01/26 18:49:48, DLP MFB = 1.85
+12/01/26 18:49:48, allocating 6 large prime slices of factor base
+12/01/26 18:49:48, buckets hold 2048 elements
+12/01/26 18:49:48, large prime hashtables have 884736 bytes
+12/01/26 18:49:48, using SSE2 enabled 32k sieve core
+12/01/26 18:49:48, sieve interval: 9 blocks of size 32768
+12/01/26 18:49:48, polynomial A has ~ 10 factors
+12/01/26 18:49:48, using multiplier of 1 (kn mod 8 == 7)
+12/01/26 18:49:48, using SPV correction of 21 bits, starting at offset 36
+12/01/26 18:49:48, trial factoring cutoff at 84 bits
+12/01/26 18:49:48, ==== sieving started (1 thread) ====
+12/01/26 18:50:35, trial division touched 3961573 sieve locations out of 28939124736
+12/01/26 18:50:35, total reports = 3961573, total surviving reports = 1967041
+12/01/26 18:50:35, total blocks sieved = 883152, avg surviving reports per block = 2.23
+12/01/26 18:50:35, dlp-ecm: 0 failures, 143626 attempts, 842904 outside range, 815203 prp, 132588 useful
+12/01/26 18:50:35, 35358 relations found: 14384 full + 20974 from 283512 partial, using 49064 polys (216 A polys)
+12/01/26 18:50:35, on average, sieving found 6.07 rels/poly and 6443.70 rels/sec
+12/01/26 18:50:35, trial division touched 3961573 sieve locations out of 28939124736
+12/01/26 18:50:35, ==== post processing stage (msieve-1.38) ====
+12/01/26 18:50:35, QS elapsed time = 46.2307 seconds.
+12/01/26 18:50:35, begin singleton removal with 297896 relations
+12/01/26 18:50:35, reduce to 64028 relations in 8 passes
+12/01/26 18:50:35, recovered 64028 relations
+12/01/26 18:50:35, recovered 35710 polynomials
+12/01/26 18:50:35, attempting to build 35358 cycles
+12/01/26 18:50:35, found 35358 cycles from 64028 relations in 3 passes
+12/01/26 18:50:35, distribution of cycle lengths:
+12/01/26 18:50:35,    length 1 : 14384
+12/01/26 18:50:35,    length 2 : 11416
+12/01/26 18:50:35,    length 3 : 5651
+12/01/26 18:50:35,    length 4 : 2381
+12/01/26 18:50:35,    length 5 : 971
+12/01/26 18:50:35,    length 6 : 379
+12/01/26 18:50:35,    length 7 : 132
+12/01/26 18:50:35,    length 9+: 44
+12/01/26 18:50:35, largest cycle: 10 relations
+12/01/26 18:50:36, matrix is 34960 x 35358 (6.1 MB) with weight 1311261 (37.09/col)
+12/01/26 18:50:36, sparse part has weight 1311261 (37.09/col)
+12/01/26 18:50:36, filtering completed in 4 passes
+12/01/26 18:50:36, matrix is 27347 x 27411 (4.9 MB) with weight 1056637 (38.55/col)
+12/01/26 18:50:36, sparse part has weight 1056637 (38.55/col)
+12/01/26 18:50:36, saving the first 48 matrix rows for later
+12/01/26 18:50:36, matrix is 27299 x 27411 (4.0 MB) with weight 868715 (31.69/col)
+12/01/26 18:50:36, sparse part has weight 764911 (27.91/col)
+12/01/26 18:50:36, matrix includes 64 packed rows
+12/01/26 18:50:36, using block size 10964 for processor cache size 16384 kB
+12/01/26 18:50:36, commencing Lanczos iteration
+12/01/26 18:50:36, memory use: 3.5 MB
+12/01/26 18:50:36, lanczos halted after 433 iterations (dim = 27295)
+12/01/26 18:50:36, recovered 15 nontrivial dependencies
+12/01/26 18:50:36, prp39 = 320016955314768285962325545038149533047
+12/01/26 18:50:36, prp39 = 176705890017131145201405382136723722513
+12/01/26 18:50:36, Lanczos elapsed time = 1.6910 seconds.
+12/01/26 18:50:36, Sqrt elapsed time = 0.0140 seconds.
+12/01/26 18:50:36, SIQS elapsed time = 47.9372 seconds.
+12/01/26 18:50:36, 
+12/01/26 18:50:36, 
+12/01/26 18:50:36, Total factoring time = 58.9664 seconds
+12/01/26 18:53:11, 
+12/01/26 18:53:11, ****************************
+12/01/26 18:53:11, Starting factorization of 8176306947346270471
+12/01/26 18:53:11, using pretesting plan: normal
+12/01/26 18:53:11, no tune info: using qs/gnfs crossover of 95 digits
+12/01/26 18:53:11, no tune info: using qs/snfs crossover of 95 digits
+12/01/26 18:53:11, ****************************
+12/01/26 18:53:11, rho: x^2 + 3, starting 1000 iterations on C19
+12/01/26 18:53:11, prp10 = 3509242897
+12/01/26 18:53:11, prp10 = 2329934743
+12/01/26 18:53:11, Total factoring time = 0.0135 seconds
+12/01/26 18:53:11, 
+12/01/26 18:53:11, ****************************
+12/01/26 18:53:11, Starting factorization of 56548880909468617043156195229325106913046030719882791083420099709318551387111
+12/01/26 18:53:11, using pretesting plan: normal
+12/01/26 18:53:11, no tune info: using qs/gnfs crossover of 95 digits
+12/01/26 18:53:11, no tune info: using qs/snfs crossover of 95 digits
+12/01/26 18:53:11, ****************************
+12/01/26 18:53:12, starting SIQS on c77: 56548880909468617043156195229325106913046030719882791083420099709318551387111
+12/01/26 18:53:12, random seed: 3216239912256502074
+12/01/26 18:53:12, ==== sieve params ====
+12/01/26 18:53:12, n = 77 digits, 255 bits
+12/01/26 18:53:12, factor base: 34960 primes (max prime = 884269)
+12/01/26 18:53:12, single large prime cutoff: 79584210 (90 * pmax)
+12/01/26 18:53:12, double large prime range from 781931664361 to 413551673596542
+12/01/26 18:53:12, DLP MFB = 1.85
+12/01/26 18:53:12, using SSE2 enabled 32k sieve core
+12/01/26 18:53:12, sieve interval: 9 blocks of size 32768
+12/01/26 18:53:12, polynomial A has ~ 10 factors
+12/01/26 18:53:12, using multiplier of 1 (kn mod 8 == 7)
+12/01/26 18:53:12, using SPV correction of 21 bits, starting at offset 36
+12/01/26 18:53:12, trial factoring cutoff at 84 bits
+12/01/26 18:53:12, ==== sieving started (1 thread) ====
+12/01/26 18:53:12, trial division touched 0 sieve locations out of 0
+12/01/26 18:53:12, total reports = 0, total surviving reports = 0
+12/01/26 18:53:12, total blocks sieved = 0, avg surviving reports per block = nan
+12/01/26 18:53:12, dlp-ecm: 0 failures, 0 attempts, 0 outside range, 0 prp, 0 useful
+12/01/26 18:53:12, 35359 relations found: 14384 full + 20975 from 283513 partial, using 0 polys (0 A polys)
+12/01/26 18:53:12, on average, sieving found inf rels/poly and 2039217.16 rels/sec
+12/01/26 18:53:12, trial division touched 0 sieve locations out of 0
+12/01/26 18:53:12, ==== post processing stage (msieve-1.38) ====
+12/01/26 18:53:12, QS elapsed time = 0.1463 seconds.
+12/01/26 18:53:12, begin singleton removal with 297896 relations
+12/01/26 18:53:12, reduce to 64029 relations in 8 passes
+12/01/26 18:53:13, recovered 64029 relations
+12/01/26 18:53:13, recovered 35711 polynomials
+12/01/26 18:53:13, attempting to build 35358 cycles
+12/01/26 18:53:13, found 35358 cycles from 64029 relations in 3 passes
+12/01/26 18:53:13, distribution of cycle lengths:
+12/01/26 18:53:13,    length 1 : 14384
+12/01/26 18:53:13,    length 2 : 11416
+12/01/26 18:53:13,    length 3 : 5651
+12/01/26 18:53:13,    length 4 : 2381
+12/01/26 18:53:13,    length 5 : 971
+12/01/26 18:53:13,    length 6 : 379
+12/01/26 18:53:13,    length 7 : 132
+12/01/26 18:53:13,    length 9+: 44
+12/01/26 18:53:13, largest cycle: 10 relations
+12/01/26 18:53:13, matrix is 34960 x 35358 (6.1 MB) with weight 1311261 (37.09/col)
+12/01/26 18:53:13, sparse part has weight 1311261 (37.09/col)
+12/01/26 18:53:13, filtering completed in 4 passes
+12/01/26 18:53:13, matrix is 27347 x 27411 (4.9 MB) with weight 1056462 (38.54/col)
+12/01/26 18:53:13, sparse part has weight 1056462 (38.54/col)
+12/01/26 18:53:13, saving the first 48 matrix rows for later
+12/01/26 18:53:13, matrix is 27299 x 27411 (4.0 MB) with weight 868564 (31.69/col)
+12/01/26 18:53:13, sparse part has weight 764766 (27.90/col)
+12/01/26 18:53:13, matrix includes 64 packed rows
+12/01/26 18:53:13, using block size 10964 for processor cache size 16384 kB
+12/01/26 18:53:13, commencing Lanczos iteration
+12/01/26 18:53:13, memory use: 3.5 MB
+12/01/26 18:53:14, lanczos halted after 433 iterations (dim = 27293)
+12/01/26 18:53:14, recovered 13 nontrivial dependencies
+12/01/26 18:53:14, prp39 = 320016955314768285962325545038149533047
+12/01/26 18:53:14, prp39 = 176705890017131145201405382136723722513
+12/01/26 18:53:14, Lanczos elapsed time = 1.6790 seconds.
+12/01/26 18:53:14, Sqrt elapsed time = 0.0180 seconds.
+12/01/26 18:53:14, SIQS elapsed time = 1.8444 seconds.
+12/01/26 18:53:14, 
+12/01/26 18:53:14, 
+12/01/26 18:53:14, Total factoring time = 2.4721 seconds

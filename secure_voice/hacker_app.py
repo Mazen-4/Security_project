@@ -32,6 +32,7 @@ import config
 import network
 import arp_mitm
 import wifi_crack
+import decrypt_call
 from mitm_core import MitmProxy
 from audio import play_audio, load_wav
 
@@ -255,6 +256,21 @@ def stop_job():
     events.put(("stopped", "real"))
 
 
+def decrypt_job():
+    # Break the tiny RSA key (yafu) for the newest captured call, then decrypt it.
+    stamp = decrypt_call.latest_stamp()
+    if not stamp:
+        on_log("No captured call yet - run an interception or the localhost lab first.")
+        events.put(("decrypt_done", None))
+        return
+    try:
+        out = decrypt_call.decrypt_stamp(stamp, on_log=on_log)
+        events.put(("decrypted", out))
+    except Exception as error:
+        on_log("Decrypt failed: " + str(error))
+        events.put(("decrypt_done", None))
+
+
 # ===================================================================
 # Button actions (main thread)
 # ===================================================================
@@ -345,6 +361,11 @@ def on_lab_click():
         return
     lab_button.configure(state="disabled", text="Lab running ...")
     start_thread(local_lab_job)
+
+
+def on_decrypt_click():
+    decrypt_button.configure(state="disabled", text="Breaking RSA with yafu ...")
+    start_thread(decrypt_job)
 
 
 # ===================================================================
@@ -454,6 +475,25 @@ def play_static(noise_path):
         on_log("Could not play the captured static: " + str(error))
 
 
+def add_decrypted_row(wav_path):
+    # A green "we broke it" card with a Play button for the recovered audio.
+    empty_feed_label.pack_forget()
+    _stream["card"] = None
+    card = ctk.CTkFrame(feed_list, fg_color="#10211a", corner_radius=10, border_width=1, border_color=GREEN)
+    card.pack(fill="x", pady=(6, 10), padx=2)
+    top = ctk.CTkFrame(card, fg_color="transparent")
+    top.pack(fill="x", padx=12, pady=(10, 2))
+    ctk.CTkLabel(top, text="  DECRYPTED  ", height=22, corner_radius=11, fg_color=GREEN,
+                 text_color="white", font=FONT_SMALL_BOLD).pack(side="left")
+    ctk.CTkButton(top, text="▶  hear A's real voice", width=160, height=24, corner_radius=6,
+                  fg_color="#15402a", hover_color="#1d5638", font=FONT_SMALL_BOLD,
+                  command=lambda: start_thread(play_static, (wav_path,))).pack(side="right")
+    ctk.CTkLabel(card, text="RSA key broken with yafu -> AES key recovered -> the whole call is "
+                 "now in the clear. Encryption with a tiny key is no encryption at all.",
+                 text_color="#bbf7d0", font=FONT_SMALL, justify="left", anchor="w",
+                 wraplength=460).pack(fill="x", padx=14, pady=(0, 10))
+
+
 def add_result_row(reply_text, was_attack):
     if was_attack and reply_text == "REJECTED":
         text = "INTEGRITY HELD:  our tampering was caught - B rejected the forged audio."
@@ -535,6 +575,13 @@ def check_events():
 
         elif kind == "result":
             add_result_row(event[1], event[2])
+
+        elif kind == "decrypted":
+            decrypt_button.configure(state="normal", text="Break RSA & hear the call")
+            add_decrypted_row(event[1])
+
+        elif kind == "decrypt_done":
+            decrypt_button.configure(state="normal", text="Break RSA & hear the call")
 
     window.after(100, check_events)
 
@@ -710,7 +757,13 @@ stop_button.grid(row=0, column=1, sticky="ew", padx=(4, 0))
 lab_button = ctk.CTkButton(control_card, text="Localhost lab  (safe rehearsal)", command=on_lab_click,
                            height=36, corner_radius=8, fg_color="#1e293b", hover_color="#334155",
                            font=FONT_BOLD)
-lab_button.pack(fill="x", padx=18, pady=(0, 16))
+lab_button.pack(fill="x", padx=18, pady=(0, 8))
+
+# After a call is captured: break the tiny RSA key with yafu and decrypt it.
+decrypt_button = ctk.CTkButton(control_card, text="Break RSA & hear the call", command=on_decrypt_click,
+                               height=40, corner_radius=10, fg_color=PURPLE, hover_color="#7c3aed",
+                               font=FONT_BOLD)
+decrypt_button.pack(fill="x", padx=18, pady=(0, 16))
 
 # ---- Right column: capture feed + log ----
 right_column = ctk.CTkFrame(body, fg_color="transparent")

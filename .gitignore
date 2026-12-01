@@ -1,0 +1,15 @@
+# Root-level ignores for the Advanced worktree.
+
+# Virtual environments (the real one is secure_voice/.venv)
+.venv/
+venv/
+
+# External tool binaries - downloaded, not committed (see tools/README.md)
+tools/*.exe
+tools/*.bin
+tools/hashcat*
+
+# Runtime artifacts
+captured/
+received/
+__pycache__/
