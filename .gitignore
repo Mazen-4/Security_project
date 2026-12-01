@@ -4,10 +4,10 @@
 .venv/
 venv/
 
-# External tool binaries - downloaded, not committed (see tools/README.md)
-tools/*.exe
-tools/*.bin
-tools/hashcat*
+# tools/ holds downloaded binaries (yafu, hashcat) + yafu's scratch files.
+# Ignore everything in it except the README.
+tools/*
+!tools/README.md
 
 # Runtime artifacts
 captured/
