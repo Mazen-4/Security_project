@@ -33,6 +33,7 @@ import config
 import network
 import arp_mitm
 import wifi_crack
+import wifi_hashcat
 import decrypt_call
 from mitm_core import MitmProxy
 from audio import play_audio, load_wav
@@ -99,6 +100,17 @@ def crack_job(ssid, passwords):
     found = wifi_crack.crack(ssid, passwords, on_log=on_log,
                              should_stop=wifi_stop.is_set)
     events.put(("wifi_done", found))
+
+
+def hashcat_job():
+    # The offline "serious" crack: hashcat brute-forces its own example WPA2
+    # handshake (adapter-free, always finds "hashcat" in the word list).
+    try:
+        found = wifi_hashcat.demo_offline_crack(on_log=on_log)
+    except Exception as error:
+        on_log("hashcat demo failed: " + str(error))
+        found = None
+    events.put(("hashcat_done", found))
 
 
 def scan_job():
@@ -296,6 +308,11 @@ def on_crack_click():
 def on_crack_stop_click():
     wifi_stop.set()
     wifi_stop_button.configure(state="disabled")
+
+
+def on_hashcat_click():
+    hashcat_button.configure(state="disabled", text="hashcat running ...")
+    start_thread(hashcat_job)
 
 
 def on_scan_click():
@@ -590,6 +607,11 @@ def check_events():
             if event[1]:                     # a password was found
                 set_status("● ON THE WI-FI", "#bbf7d0", "#14341f")
 
+        elif kind == "hashcat_done":
+            hashcat_button.configure(state="normal", text="Offline hashcat demo  (crack a sample handshake)")
+            if event[1]:
+                add_log("hashcat recovered the Wi-Fi password: " + event[1])
+
         elif kind == "scan_done":
             scan_button.configure(state="normal", text="Scan network")
             if not known_hosts:
@@ -752,6 +774,13 @@ wifi_stop_button = ctk.CTkButton(wifi_buttons, text="Stop", command=on_crack_sto
                                  corner_radius=10, fg_color="#475569", hover_color="#334155",
                                  font=FONT_BOLD, state="disabled")
 wifi_stop_button.grid(row=0, column=1, sticky="ew", padx=(4, 0))
+
+# The offline hashcat show-piece: cracks hashcat's own example WPA2 handshake
+# (no adapter, no capture needed). Needs hashcat in tools/.
+hashcat_button = ctk.CTkButton(wifi_card, text="Offline hashcat demo  (crack a sample handshake)",
+                               command=on_hashcat_click, height=34, corner_radius=8,
+                               fg_color=ROW_BG, hover_color=BORDER, font=FONT_BOLD)
+hashcat_button.pack(fill="x", padx=18, pady=(0, 14))
 
 # Card: targets
 targets_card = make_card(left_column, "1 · Victims", "Scan the Wi-Fi, then pick the sender (A) and receiver (B)")

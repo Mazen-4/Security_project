@@ -1,5 +1,11 @@
 # Secure Voice Messenger
 
+> **NOTE - this is the Advanced (deliberately insecure) build.** The description
+> below is from the original record-then-send project and is kept for background.
+> For how THIS build actually works (live call, one breakable AES layer, no HMAC,
+> tiny RSA, yafu, voice cloning) and how to run the demo, see the main
+> [`../README.md`](../README.md).
+
 A real-time **encrypted voice messaging** app for the CS401 course project.
 You record a voice message on one laptop, it is protected by **three
 cryptographic layers**, sent over the network, and decrypted & played on another
