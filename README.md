@@ -9,7 +9,9 @@ Four things are different from the real build, and each hands the attacker a win
 1. **Live call** instead of a recorded message - A streams the mic to B until hang-up.
 2. The attacker **starts off the Wi-Fi** and has to get on it (scan + crack a password).
 3. **One crypto layer only** (AES-128), with **no HMAC** and a **tiny 256-bit RSA key**.
-4. The attacker **forges a message in the sender's own cloned voice** (ElevenLabs).
+4. The attacker **forges a message in the sender's own cloned voice** (local Coqui XTTS),
+   can **hold the live call back from B until they choose to release it**, and can
+   **transcribe** a decrypted call to text (local Whisper).
 
 ## Why it breaks (the lesson)
 
@@ -85,6 +87,7 @@ cd advanced-version\secure_voice
 - `crypto_aes.py` / `crypto_rsa.py` - AES-128 and the tiny breakable RSA.
 - `mitm_core.py` / `arp_mitm.py` - the relay + ARP spoofing.
 - `rsa_break.py` / `decrypt_call.py` - factor the key with yafu, then decrypt a call.
-- `voice_clone.py` - make the cloned-voice clip (ElevenLabs).
+- `voice_clone.py` - make the cloned-voice clip (local Coqui XTTS, no subscription).
+- `transcribe.py` - speech-to-text on a decrypted call (local Whisper).
 - `wifi_crack.py` / `wifi_hashcat.py` - online dictionary / offline hashcat.
 - `tools\` - yafu and hashcat (downloaded, not in git).

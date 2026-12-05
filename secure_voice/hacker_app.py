@@ -48,7 +48,7 @@ selected_a = None            # victim SENDER ip
 selected_b = None            # victim RECEIVER ip
 known_hosts = {}             # ip -> mac, as discovered by the scan
 
-attack_active = False        # False = passive (watch only), True = active (tamper)
+attack_active = False        # False = passive (eavesdrop), True = active (take over as A)
 mode = None                  # None / "real" / "local"
 
 spoofer = None               # arp_mitm.ArpSpoofer
@@ -71,12 +71,15 @@ def on_capture(kind, data, description, noise_path=None):
     events.put(("capture", kind, bytes(data), description, noise_path))
 
 
-def on_result(reply_text, was_attack):
-    events.put(("result", reply_text, was_attack))
-
-
 def get_attack_mode():
     return attack_active
+
+
+def gui_clone_audio():
+    # The cloned voice to play to B in active mode: the .wav in the "Impersonate A"
+    # box (made earlier with voice_clone.py), or fake.wav next to the program.
+    path = inject_entry.get().strip() or os.path.join(config.BASE_DIR, "fake.wav")
+    return load_wav(path)
 
 
 def start_thread(job, args=()):
@@ -137,7 +140,8 @@ def start_real_job(ip_a, ip_b):
                           forward_port=config.PORT,
                           listen_port=arp_mitm.PROXY_PORT,
                           on_log=on_log, on_capture=on_capture,
-                          on_result=on_result, get_attack_mode=get_attack_mode)
+                          get_attack_mode=get_attack_mode,
+                          get_clone_audio=gui_clone_audio)
         start_thread(proxy.serve_forever)
         time.sleep(0.3)
 
@@ -154,18 +158,47 @@ def start_real_job(ip_a, ip_b):
 
         mode = "real"
         events.put(("started", "real"))
-        on_log("You are now the man-in-the-middle. Waiting for A to send a voice message ...")
+        on_log("You are now the man-in-the-middle. Waiting for A to place a call ...")
     except Exception as error:
         on_log("Could not start the attack: " + str(error))
         _teardown()
         events.put(("start_failed", str(error)))
 
 
-def make_test_tone(seconds):
-    # A short fake "voice" (a 440 Hz beep) so the lab needs no microphone.
+def start_direct_job(ip_b):
+    # 3-laptop interception WITHOUT ARP/WinDivert, for a controlled demo that works
+    # on ANY network (classroom hotspots included). Laptop A is pointed at C's IP
+    # directly; C's proxy relays to the REAL B. The capture / tamper / hold / decrypt
+    # are the SAME real MitmProxy as the ARP path - only the "get in the middle" step
+    # is pre-arranged instead of silently forced with ARP spoofing. Say so in the
+    # write-up: the interception is real, only the insertion is configured.
+    global proxy, mode
+    try:
+        proxy = MitmProxy(receiver_ip=ip_b,
+                          forward_port=config.PORT,     # forward on to the real B
+                          listen_port=config.PORT,      # A dials C on this same port
+                          on_log=on_log, on_capture=on_capture,
+                          get_attack_mode=get_attack_mode,
+                          get_clone_audio=gui_clone_audio)
+        start_thread(proxy.serve_forever)
+        mode = "real"                                   # reuse the real-mode UI + Stop
+        events.put(("started", "real"))
+        on_log("Direct proxy up on port " + str(config.PORT) + " -> forwarding to B "
+               + ip_b + ".")
+        on_log("On Laptop A, type THIS laptop's IP (" + MY_IP + ") as 'Their IP' and "
+               "Call. Passive (record + Break RSA) and Active (take over as A) both work for real.")
+    except Exception as error:
+        on_log("Could not start the direct proxy: " + str(error))
+        _teardown()
+        events.put(("start_failed", str(error)))
+
+
+def make_test_tone(seconds, freq=440):
+    # A short fake "voice" (a beep) so the lab needs no microphone. A different freq
+    # gives an obviously different-sounding clip (used as C's "clone" in the lab).
     samples = []
     for i in range(config.SAMPLE_RATE * seconds):
-        samples.append(int(8000 * math.sin(2 * math.pi * 440 * i / config.SAMPLE_RATE)))
+        samples.append(int(8000 * math.sin(2 * math.pi * freq * i / config.SAMPLE_RATE)))
     return struct.pack("<" + str(len(samples)) + "h", *samples)
 
 
@@ -188,10 +221,15 @@ def local_lab_job():
         on_log("Localhost lab: receiver B started on port " + str(B_PORT) + " (generating RSA keys ...)")
         time.sleep(1.8)
 
+        # C's "clone" for the lab: a DIFFERENT tone (880 Hz) so the takeover is obvious
+        # without needing a real XTTS fake.wav.
+        clone_tone = make_test_tone(3, freq=880)
+
         # Start our proxy pointing at B.
         proxy = MitmProxy(receiver_ip="127.0.0.1", forward_port=B_PORT, listen_port=C_PORT,
-                          on_log=on_log, on_capture=on_capture, on_result=on_result,
-                          get_attack_mode=lambda: _lab_attack[0])
+                          on_log=on_log, on_capture=on_capture,
+                          get_attack_mode=lambda: _lab_attack[0],
+                          get_clone_audio=lambda: clone_tone)
         start_thread(proxy.serve_forever)
         time.sleep(0.6)
 
@@ -201,7 +239,14 @@ def local_lab_job():
         frames = [tone[i:i + frame_bytes] for i in range(0, len(tone), frame_bytes)]
         config.PORT = C_PORT                 # A calls C (it thinks C is the receiver)
 
-        # Run 1: PASSIVE - C just relays; B hears the real tone.
+        # Pace frames ~0.5s apart so the call is live long enough (real mic frames
+        # arrive this slowly; run_call would otherwise send a plain list instantly).
+        def _paced(frame_list):
+            for one in frame_list:
+                yield one
+                time.sleep(0.5)
+
+        # Run 1: PASSIVE - C just relays; B hears the real tone (C only saw static).
         on_log("")
         on_log("===== Localhost lab, run 1: PASSIVE (eavesdrop only) =====")
         _lab_attack[0] = False
@@ -210,18 +255,20 @@ def local_lab_job():
         time.sleep(1.0)
         intact = (b"".join(received) == b"".join(frames))
         on_log("B received " + str(len(received)) + " frames; audio INTACT: " + str(intact)
-               + "  (AES held - C only saw static).")
+               + "  (AES held - C only saw static; use Break RSA to hear it).")
 
-        # Run 2: ACTIVE - C corrupts each frame; B never notices (no HMAC).
+        # Run 2: ACTIVE - C blocks A and streams ITS OWN (880 Hz) clip to B as A.
         on_log("")
-        on_log("===== Localhost lab, run 2: ACTIVE (corrupt the live audio) =====")
+        on_log("===== Localhost lab, run 2: ACTIVE (block A, take over the call) =====")
         _lab_attack[0] = True
         received.clear()
-        network.run_call("127.0.0.1", frames, log=lambda text: None)
+        network.run_call("127.0.0.1", _paced(frames), log=lambda text: None)
         time.sleep(1.0)
-        corrupted = (b"".join(received) != b"".join(frames))
-        on_log("B received " + str(len(received)) + " frames; audio CORRUPTED: " + str(corrupted)
-               + "  (no HMAC, so B accepted the garbage without complaint).")
+        got = b"".join(received)
+        took_over = (len(got) > 0 and got != b"".join(frames)
+                     and got in (clone_tone * 4))   # B heard our clone, never A's tone
+        on_log("B received " + str(len(received)) + " frames; TOOK OVER as A: " + str(took_over)
+               + "  (no HMAC - B played our clone believing it was A; A was blocked).")
 
         on_log("")
         on_log("Localhost lab finished. Captured files are in the 'captured' folder - "
@@ -278,7 +325,16 @@ def decrypt_job():
         return
     try:
         out = decrypt_call.decrypt_stamp(stamp, on_log=on_log)
+        # Show the green "hear A's real voice" card RIGHT NOW - the call is already
+        # decrypted. The transcript below is optional and may be slow (it downloads a
+        # model on first use), so it must not block the payoff.
         events.put(("decrypted", out))
+        # Speech-to-text: read out what A actually said (non-fatal if unavailable).
+        try:
+            from transcribe import transcribe
+            on_log("Transcript of the call:  " + transcribe(out, on_log=on_log))
+        except Exception as error:
+            on_log("(speech-to-text skipped: " + str(error) + ")")
     except Exception as error:
         on_log("Decrypt failed: " + str(error))
         events.put(("decrypt_done", None))
@@ -337,9 +393,9 @@ def choose_b(ip):
 
 def on_mode_change(value):
     global attack_active
-    attack_active = (value == "Active  (tamper)")
-    tag = "ACTIVE - corrupt the live audio; B can't detect it (no HMAC)" if attack_active \
-        else "PASSIVE - capture only, A and B stay unaware"
+    attack_active = value.startswith("Active")
+    tag = "ACTIVE - block A and speak to B in A's cloned voice; B can't tell (no HMAC)" if attack_active \
+        else "PASSIVE - capture only (static); decrypt later with Break RSA"
     mode_hint.configure(text=tag, text_color=RED if attack_active else AMBER)
 
 
@@ -366,6 +422,20 @@ def on_start_click():
         return
     start_button.configure(state="disabled", text="Getting in the middle ...")
     start_thread(start_real_job, (a, b))
+
+
+def on_direct_click():
+    # 3-laptop demo with C placed in the path by configuration (A dials C). No ARP.
+    b = b_entry.get().strip() or selected_b
+    if not b:
+        on_log("Type victim B (the receiver) IP first - the proxy forwards to it.")
+        return
+    if b == MY_IP:
+        on_log("B must be the OTHER receiver laptop, not this attacker (" + MY_IP + ").")
+        return
+    start_button.configure(state="disabled")
+    direct_button.configure(state="disabled", text="Proxy running ...")
+    start_thread(start_direct_job, (b,))
 
 
 def on_stop_click():
@@ -563,26 +633,6 @@ def add_inject_row(wav_path):
                  wraplength=460).pack(fill="x", padx=14, pady=(0, 10))
 
 
-def add_result_row(reply_text, was_attack):
-    if was_attack and reply_text == "REJECTED":
-        text = "INTEGRITY HELD:  our tampering was caught - B rejected the forged audio."
-        color = GREEN
-    elif (not was_attack) and reply_text == "OK":
-        text = "CONFIDENTIALITY HELD:  B accepted the real audio; we saw only noise, never the voice."
-        color = AMBER
-    elif was_attack and reply_text == "OK":
-        text = "!! B accepted a tampered message - HMAC did NOT catch it (unexpected)."
-        color = RED
-    else:
-        text = "B replied: " + reply_text
-        color = TEXT_MUTED
-
-    card = ctk.CTkFrame(feed_list, fg_color="#15121a", corner_radius=10, border_width=1, border_color=color)
-    card.pack(fill="x", pady=(6, 10), padx=2)
-    ctk.CTkLabel(card, text=text, text_color=color, font=FONT_BOLD,
-                 justify="left", anchor="w", wraplength=460).pack(fill="x", padx=14, pady=10)
-
-
 def set_status(text, color, bg):
     status_pill.configure(text="  " + text + "  ", text_color=color, fg_color=bg)
 
@@ -635,10 +685,12 @@ def check_events():
 
         elif kind == "start_failed":
             start_button.configure(state="normal", text="Start interception")
+            direct_button.configure(state="normal", text="Direct proxy  (3-laptop, no ARP)")
             set_status("● Idle", TEXT_MUTED, ROW_BG)
 
         elif kind == "stopped":
             start_button.configure(state="normal", text="Start interception")
+            direct_button.configure(state="normal", text="Direct proxy  (3-laptop, no ARP)")
             stop_button.configure(state="disabled")
             lab_button.configure(state="normal", text="Localhost lab  (safe rehearsal)")
             set_status("● Idle", TEXT_MUTED, ROW_BG)
@@ -646,9 +698,6 @@ def check_events():
         elif kind == "capture":
             _, ckind, data, description, noise_path = event
             add_capture_row(ckind, data, description, noise_path)
-
-        elif kind == "result":
-            add_result_row(event[1], event[2])
 
         elif kind == "decrypted":
             decrypt_button.configure(state="normal", text="Break RSA & hear the call")
@@ -812,13 +861,13 @@ b_entry.grid(row=1, column=1, sticky="ew", padx=(3, 0), pady=4)
 control_card = make_card(left_column, "2 · Attack", "Choose passive or active, run the pre-flight, then strike")
 control_card.pack(fill="x", pady=(16, 0))
 
-mode_switch = ctk.CTkSegmentedButton(control_card, values=["Passive  (listen)", "Active  (tamper)"],
+mode_switch = ctk.CTkSegmentedButton(control_card, values=["Passive  (listen)", "Active  (take over as A)"],
                                      command=on_mode_change, font=FONT_BOLD,
                                      selected_color=RED, selected_hover_color=RED_HOVER,
                                      fg_color=ROW_BG, unselected_color=ROW_BG)
 mode_switch.set("Passive  (listen)")
 mode_switch.pack(fill="x", padx=18, pady=(0, 4))
-mode_hint = ctk.CTkLabel(control_card, text="PASSIVE - capture only, A and B stay unaware",
+mode_hint = ctk.CTkLabel(control_card, text="PASSIVE - capture only (static); decrypt later with Break RSA",
                          text_color=AMBER, font=FONT_SMALL, anchor="w")
 mode_hint.pack(fill="x", padx=18, pady=(0, 10))
 
@@ -841,6 +890,13 @@ stop_button = ctk.CTkButton(buttons_row, text="Stop", command=on_stop_click, hei
                             corner_radius=10, fg_color="#475569", hover_color="#334155",
                             font=FONT_BOLD, state="disabled")
 stop_button.grid(row=0, column=1, sticky="ew", padx=(4, 0))
+
+# 3-laptop demo that works on ANY network: C sits in the path by configuration
+# (point Laptop A at C's IP). Same real capture/tamper/hold as ARP, no WinDivert.
+direct_button = ctk.CTkButton(control_card, text="Direct proxy  (3-laptop, no ARP)", command=on_direct_click,
+                              height=36, corner_radius=8, fg_color="#14341f", hover_color="#1d5638",
+                              font=FONT_BOLD)
+direct_button.pack(fill="x", padx=18, pady=(0, 8))
 
 lab_button = ctk.CTkButton(control_card, text="Localhost lab  (safe rehearsal)", command=on_lab_click,
                            height=36, corner_radius=8, fg_color="#1e293b", hover_color="#334155",

@@ -61,12 +61,16 @@ def decrypt_capture(pubkey_path, sealedkey_path, frames_path, out_path, on_log=p
 
 
 def latest_stamp():
-    # The newest <stamp> that has all three capture files.
-    pubs = sorted(glob.glob(os.path.join(CAPTURE_FOLDER, "*_pubkey.pem")))
-    for pub in reversed(pubs):
-        stamp = os.path.basename(pub)[:-len("_pubkey.pem")]
+    # The most-recently-CAPTURED <stamp> that has all three files. We sort by the
+    # frames file's modification time, NOT by the stamp name: the stamp is only
+    # HH-MM-SS (no date), so a call from 20:27 yesterday would otherwise beat one
+    # from 19:57 today and you'd decrypt the wrong call.
+    frames = glob.glob(os.path.join(CAPTURE_FOLDER, "*_frames.bin"))
+    frames.sort(key=os.path.getmtime, reverse=True)       # newest first
+    for frame_path in frames:
+        stamp = os.path.basename(frame_path)[:-len("_frames.bin")]
         if (os.path.isfile(os.path.join(CAPTURE_FOLDER, stamp + "_sealedkey.bin"))
-                and os.path.isfile(os.path.join(CAPTURE_FOLDER, stamp + "_frames.bin"))):
+                and os.path.isfile(os.path.join(CAPTURE_FOLDER, stamp + "_pubkey.pem"))):
             return stamp
     return None
 
@@ -129,6 +133,14 @@ if __name__ == "__main__":
 
     print("Decrypting captured call:", stamp)
     out = decrypt_stamp(stamp)
+
+    # Speech-to-text: show what was actually said in the call (attacker read-out).
+    try:
+        from transcribe import transcribe
+        print("Transcript of the call:\n" + transcribe(out))
+    except Exception as error:
+        print("(speech-to-text skipped:", error, ")")
+
     print("Playing the decrypted call...")
     try:
         from audio import load_wav

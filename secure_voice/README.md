@@ -124,9 +124,12 @@ Then in the window:
 1. **Scan network** → the other laptops appear with their MAC addresses.
 2. Pick the **sender (A)** and the **receiver (B)**.
 3. **Pre-flight check** → confirms this Wi-Fi actually allows the attack.
-4. Choose **Passive** (eavesdrop) or **Active** (tamper) and **Start interception**.
-5. Have A send a voice message → every captured block appears in the feed
-   (passive shows only AES noise; active makes B reply **REJECTED**).
+4. Choose **Passive** (eavesdrop) or **Active** (take over as A) and **Start interception**.
+5. Have A place a call → every captured block appears in the feed.
+   - **Passive**: you see only AES noise; press **Break RSA & hear the call** to
+     factor the tiny key (yafu) and play back A's real voice.
+   - **Active**: C blocks A and streams the XTTS-cloned clip (`fake.wav`, box 3)
+     to B as A — with no HMAC, B plays it believing it was A.
 
 How it works: C poisons A's and B's ARP caches so A's traffic to B's IP is
 diverted to C; a WinDivert redirect hands that traffic to a local proxy that
@@ -141,8 +144,8 @@ relays it on to the real B.  `A → (thinks it's B) → C → real B`.
 localhost test — no ARP spoofing):
 
 ```
-python mitm.py <receiver_B_ip>          # passive: capture + relay (audio still works)
-python mitm.py <receiver_B_ip> flip     # active: flip one byte -> B rejects it
+python mitm.py <receiver_B_ip>                     # passive: capture + relay (audio still works)
+python mitm.py <receiver_B_ip> takeover [clip.wav] # active: block A, continue the call as A
 ```
 
 ## Tests

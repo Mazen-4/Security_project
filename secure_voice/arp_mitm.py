@@ -67,6 +67,29 @@ def close_firewall(on_log=print):
         pass
 
 
+# ---- WinDivert open-failure help -------------------------------------------
+# When WinDivert.open() fails we are almost always elevated already (the ARP
+# spoof, IP-forwarding and firewall steps all needed Administrator and ran). So
+# "are you Administrator?" is the wrong advice. The real blocker is the WinDivert
+# KERNEL DRIVER being refused, and WinError 5 (Access is denied) on a modern
+# Windows 11 has three common, fixable causes - spell them out.
+def windivert_open_help(error):
+    msg = "WinDivert could not start: " + str(error)
+    if "5" in str(getattr(error, "winerror", "")) or "Access is denied" in str(error):
+        msg += ("\n    You ARE Administrator (ARP spoof + IP forwarding already ran), so"
+                "\n    this is the WinDivert driver being blocked, not a rights problem. Fix:"
+                "\n      1. Clear a stale WinDivert service - in an Admin PowerShell run:"
+                "\n           sc.exe stop WinDivert ; sc.exe delete WinDivert"
+                "\n         (ignore 'service does not exist'), then press Start again."
+                "\n      2. Turn OFF Core Isolation > Memory Integrity (Windows Security >"
+                "\n         Device security), then reboot - HVCI blocks WinDivert's driver."
+                "\n      3. Close any other copy of this app / any VPN or firewall tool that"
+                "\n         also uses WinDivert - only one program can hold the driver.")
+    else:
+        msg += "   (is WinDivert/Npcap installed? is any other copy already running?)"
+    return msg
+
+
 # ---- IP forwarding helper --------------------------------------------------
 # THE crucial step for a real ARP-spoof MITM on Windows.
 #
@@ -391,8 +414,7 @@ class TransparentRedirect:
             self._inject = pydivert.WinDivert("false")
             self._inject.open()
         except Exception as error:
-            self.on_log("WinDivert (forward) could not start: " + str(error)
-                        + "   (are you Administrator? is WinDivert/Npcap installed?)")
+            self.on_log("(forward) " + windivert_open_help(error))
             return
 
         self.on_log("WinDivert redirect active:  A->B:" + str(self.victim_port)
@@ -426,7 +448,7 @@ class TransparentRedirect:
             self._net_divert = pydivert.WinDivert(self._net_filter())
             self._net_divert.open()
         except Exception as error:
-            self.on_log("WinDivert (reply) could not start: " + str(error))
+            self.on_log("(reply) " + windivert_open_help(error))
             return
 
         out_count = 0         # proxy replies we disguised as coming from B
