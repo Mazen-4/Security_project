@@ -21,6 +21,7 @@
 # "events" into a queue; the window reads that queue every 100 ms.
 
 import os
+import sys
 import math
 import struct
 import threading
@@ -780,21 +781,93 @@ def check_events():
 # ===================================================================
 # Colors and fonts (attacker theme - darker, red accent)
 # ===================================================================
-PAGE_BG    = "#0b0b10"
-HEADER_BG  = "#15121a"
-CARD_BG    = "#1a1620"
-ROW_BG     = "#241c2b"
-BORDER     = "#3a2d3f"
-TEXT       = "#ececf0"
-TEXT_MUTED = "#9a8fa6"
-BLUE       = "#3b82f6"
-PURPLE     = "#a855f7"
-AMBER      = "#f59e0b"
-GREEN      = "#22c55e"
-RED        = "#ef4444"
-RED_HOVER  = "#dc2626"
+# Three complete looks. The hidden button in the top-right corner cycles them,
+# so the SAME console can look like three different tools. Theme 0 is the original.
+THEMES = [
+    {   # 0 - the original: dark purple, red accent, rounded cards, controls on the left
+        "appearance": "dark", "font": "Segoe UI", "mono": "Consolas",
+        "radius": 14, "border_w": 1, "feed_left": False,
+        "PAGE_BG": "#0b0b10", "HEADER_BG": "#15121a", "CARD_BG": "#1a1620",
+        "ROW_BG": "#241c2b", "BORDER": "#3a2d3f", "TEXT": "#ececf0",
+        "TEXT_MUTED": "#9a8fa6", "BLUE": "#3b82f6", "PURPLE": "#a855f7",
+        "AMBER": "#f59e0b", "GREEN": "#22c55e", "RED": "#ef4444",
+        "RED_HOVER": "#dc2626", "LOG_BG": "#070509", "LOG_FG": "#f9a8a8",
+    },
+    {   # 1 - cool "SOC dashboard": dark blue/steel, cyan accent, soft cards, feed LEFT
+        "appearance": "dark", "font": "Segoe UI", "mono": "Consolas",
+        "radius": 6, "border_w": 1, "feed_left": True,
+        "PAGE_BG": "#071018", "HEADER_BG": "#0c1a26", "CARD_BG": "#0e1e2b",
+        "ROW_BG": "#132a3a", "BORDER": "#1e3a4f", "TEXT": "#e6f1f7",
+        "TEXT_MUTED": "#7fa3b8", "BLUE": "#22d3ee", "PURPLE": "#38bdf8",
+        "AMBER": "#fbbf24", "GREEN": "#34d399", "RED": "#fb7185",
+        "RED_HOVER": "#f43f5e", "LOG_BG": "#020a10", "LOG_FG": "#7dd3fc",
+    },
+    {   # 2 - light "forensics report": paper bg, serif, hard square boxes, feed LEFT
+        "appearance": "light", "font": "Georgia", "mono": "Courier New",
+        "radius": 0, "border_w": 2, "feed_left": True,
+        "PAGE_BG": "#f1ede6", "HEADER_BG": "#ffffff", "CARD_BG": "#ffffff",
+        "ROW_BG": "#efeae1", "BORDER": "#d8cfc0", "TEXT": "#2b2621",
+        "TEXT_MUTED": "#7a6f60", "BLUE": "#1d4ed8", "PURPLE": "#7c3aed",
+        "AMBER": "#b45309", "GREEN": "#15803d", "RED": "#b91c1c",
+        "RED_HOVER": "#991b1b", "LOG_BG": "#1c1917", "LOG_FG": "#d6d3d1",
+    },
+]
 
-ctk.set_appearance_mode("dark")
+# Remember the chosen look in a tiny file next to the script.
+THEME_FILE = os.path.join(config.BASE_DIR, ".theme_hacker")
+
+
+def load_theme_index():
+    # The relaunch hands the chosen index to the new process in SV_THEME_HACKER; the
+    # file is only a fallback so a cold start remembers the last look.
+    env = os.environ.get("SV_THEME_HACKER")
+    if env is not None:
+        try:
+            return int(env) % len(THEMES)
+        except ValueError:
+            pass
+    try:
+        return int(open(THEME_FILE).read().strip()) % len(THEMES)
+    except Exception:
+        return 0
+
+
+def next_theme():
+    # Pick the next look, then relaunch so every widget is rebuilt in it.
+    nxt = (load_theme_index() + 1) % len(THEMES)
+    try:
+        with open(THEME_FILE, "w") as f:
+            f.write(str(nxt))
+    except Exception:
+        pass
+    # Popen (not os.execv) so a path with spaces is quoted correctly on Windows.
+    import subprocess
+    subprocess.Popen([sys.executable] + sys.argv,
+                     env=dict(os.environ, SV_THEME_HACKER=str(nxt)))
+    os._exit(0)
+
+
+T = THEMES[load_theme_index()]
+PAGE_BG    = T["PAGE_BG"]
+HEADER_BG  = T["HEADER_BG"]
+CARD_BG    = T["CARD_BG"]
+ROW_BG     = T["ROW_BG"]
+BORDER     = T["BORDER"]
+TEXT       = T["TEXT"]
+TEXT_MUTED = T["TEXT_MUTED"]
+BLUE       = T["BLUE"]
+PURPLE     = T["PURPLE"]
+AMBER      = T["AMBER"]
+GREEN      = T["GREEN"]
+RED        = T["RED"]
+RED_HOVER  = T["RED_HOVER"]
+LOG_BG     = T["LOG_BG"]
+LOG_FG     = T["LOG_FG"]
+RADIUS     = T["radius"]        # card/button roundness: 14 round, 6 soft, 0 square
+BORDER_W   = T["border_w"]      # card border thickness
+FEED_LEFT  = T["feed_left"]     # True = put the live feed in the LEFT column
+
+ctk.set_appearance_mode(T["appearance"])
 
 window = ctk.CTk()
 window.title("MITM Console - Node C (Eve)")
@@ -802,17 +875,17 @@ window.geometry("1180x760")
 window.minsize(1040, 680)
 window.configure(fg_color=PAGE_BG)
 
-FONT_TITLE      = ctk.CTkFont("Segoe UI", 20, "bold")
-FONT_CARD_TITLE = ctk.CTkFont("Segoe UI", 15, "bold")
-FONT_TEXT       = ctk.CTkFont("Segoe UI", 13)
-FONT_BOLD       = ctk.CTkFont("Segoe UI", 13, "bold")
-FONT_SMALL      = ctk.CTkFont("Segoe UI", 11)
-FONT_SMALL_BOLD = ctk.CTkFont("Segoe UI", 11, "bold")
-FONT_MONO       = ctk.CTkFont("Consolas", 11)
+FONT_TITLE      = ctk.CTkFont(T["font"], 20, "bold")
+FONT_CARD_TITLE = ctk.CTkFont(T["font"], 15, "bold")
+FONT_TEXT       = ctk.CTkFont(T["font"], 13)
+FONT_BOLD       = ctk.CTkFont(T["font"], 13, "bold")
+FONT_SMALL      = ctk.CTkFont(T["font"], 11)
+FONT_SMALL_BOLD = ctk.CTkFont(T["font"], 11, "bold")
+FONT_MONO       = ctk.CTkFont(T["mono"], 11)
 
 
 def make_card(parent, title_text, hint_text):
-    card = ctk.CTkFrame(parent, fg_color=CARD_BG, corner_radius=14, border_width=1, border_color=BORDER)
+    card = ctk.CTkFrame(parent, fg_color=CARD_BG, corner_radius=RADIUS, border_width=BORDER_W, border_color=BORDER)
     ctk.CTkLabel(card, text=title_text, text_color=TEXT, font=FONT_CARD_TITLE,
                  anchor="w").pack(fill="x", padx=18, pady=(14, 0))
     ctk.CTkLabel(card, text=hint_text, text_color=TEXT_MUTED, font=FONT_SMALL,
@@ -821,7 +894,7 @@ def make_card(parent, title_text, hint_text):
 
 
 def make_pill(parent, text, text_color, bg_color):
-    return ctk.CTkLabel(parent, text="  " + text + "  ", height=26, corner_radius=13,
+    return ctk.CTkLabel(parent, text="  " + text + "  ", height=26, corner_radius=RADIUS,
                         fg_color=bg_color, text_color=text_color, font=FONT_SMALL_BOLD)
 
 
@@ -833,7 +906,7 @@ ctk.CTkLabel(header, text="☠", width=50, height=50, corner_radius=12,
 title_box = ctk.CTkFrame(header, fg_color="transparent")
 title_box.pack(side="left")
 ctk.CTkLabel(title_box, text="Man-in-the-Middle Console  ·  Node C (Eve)",
-             text_color="white", font=FONT_TITLE, anchor="w").pack(fill="x")
+             text_color=TEXT, font=FONT_TITLE, anchor="w").pack(fill="x")
 ctk.CTkLabel(title_box, text="ARP spoofing  ·  transparent proxy  ·  live packet capture",
              text_color=TEXT_MUTED, font=FONT_SMALL, anchor="w").pack(fill="x", pady=(2, 0))
 
@@ -841,18 +914,33 @@ status_pill = make_pill(header, "● Idle", TEXT_MUTED, ROW_BG)
 status_pill.pack(side="right", padx=(6, 24))
 make_pill(header, "My IP  " + MY_IP, TEXT, ROW_BG).pack(side="right", padx=6)
 
+# Hidden button: a tiny gear in the very top-right corner, same colour as the header
+# so it blends in (it only shows faintly on hover). Click it to cycle the look.
+theme_button = ctk.CTkButton(header, text="⚙", width=22, height=22, corner_radius=4,
+                             fg_color=HEADER_BG, hover_color=BORDER, text_color=HEADER_BG,
+                             font=ctk.CTkFont(T["font"], 14), command=next_theme)
+theme_button.place(relx=1.0, y=4, x=-6, anchor="ne")
+# Invisible until the mouse is over it, then the gear shows.
+theme_button.bind("<Enter>", lambda e: theme_button.configure(text_color=TEXT))
+theme_button.bind("<Leave>", lambda e: theme_button.configure(text_color=HEADER_BG))
+
 # ---- Body ----
 body = ctk.CTkFrame(window, fg_color="transparent")
 body.pack(fill="both", expand=True, padx=20, pady=20)
-body.grid_columnconfigure(0, weight=2)
-body.grid_columnconfigure(1, weight=3)
+# Controls are on the left by default; some themes swap the columns so the live
+# feed is on the left instead, re-laying-out the whole console.
+ctrl_col = 1 if FEED_LEFT else 0
+feed_col = 0 if FEED_LEFT else 1
+body.grid_columnconfigure(ctrl_col, weight=2)
+body.grid_columnconfigure(feed_col, weight=3)
 body.grid_rowconfigure(0, weight=1)
 
 # Scrollable so the Start / Stop / Localhost-lab buttons are ALWAYS reachable,
 # even on small screens or at 125%/150% Windows display scaling (otherwise the
 # bottom of this card gets clipped off the window and Start looks "missing").
 left_column = ctk.CTkScrollableFrame(body, fg_color="transparent")
-left_column.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+left_column.grid(row=0, column=ctrl_col, sticky="nsew",
+                 padx=((10, 0) if ctrl_col == 1 else (0, 10)))
 
 # Card: join the Wi-Fi (step 0 - crack a weak network password to get on the LAN)
 wifi_card = make_card(left_column, "0 · Join the Wi-Fi",
@@ -999,7 +1087,8 @@ inject_button.pack(fill="x", padx=18, pady=(0, 16))
 
 # ---- Right column: capture feed + log ----
 right_column = ctk.CTkFrame(body, fg_color="transparent")
-right_column.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
+right_column.grid(row=0, column=feed_col, sticky="nsew",
+                  padx=((10, 0) if feed_col == 1 else (0, 10)))
 right_column.grid_rowconfigure(0, weight=3)
 right_column.grid_rowconfigure(1, weight=2)
 right_column.grid_columnconfigure(0, weight=1)
@@ -1014,8 +1103,8 @@ empty_feed_label.pack(pady=30)
 
 log_card = make_card(right_column, "Activity log", "Every step of the attack")
 log_card.grid(row=1, column=0, sticky="nsew", pady=(16, 0))
-log_box = ctk.CTkTextbox(log_card, font=FONT_MONO, fg_color="#070509", text_color="#f9a8a8",
-                         corner_radius=8, border_width=1, border_color=BORDER, wrap="word")
+log_box = ctk.CTkTextbox(log_card, font=FONT_MONO, fg_color=LOG_BG, text_color=LOG_FG,
+                         corner_radius=RADIUS, border_width=BORDER_W, border_color=BORDER, wrap="word")
 log_box.pack(fill="both", expand=True, padx=18, pady=(0, 18))
 log_box.configure(state="disabled")
 

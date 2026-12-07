@@ -284,23 +284,98 @@ def check_events():
 # ===================================================================
 # Colors and fonts (one place to change the whole look)
 # ===================================================================
-PAGE_BG    = "#0b1120"
-HEADER_BG  = "#111827"
-CARD_BG    = "#161f32"
-ROW_BG     = "#1e293b"
-BORDER     = "#27344d"
-TEXT       = "#e5e7eb"
-TEXT_MUTED = "#8b97ad"
-BLUE       = "#3b82f6"
-BLUE_HOVER = "#2563eb"
-GREEN      = "#22c55e"
-GREEN_HOVER = "#16a34a"
-RED        = "#ef4444"
-RED_HOVER  = "#dc2626"
-RED_DARK   = "#4c1d1d"
-AMBER      = "#f59e0b"
+# Three complete looks. The hidden button in the top-right corner cycles them,
+# so the SAME app can look like three different projects. Theme 0 is the original.
+THEMES = [
+    {   # 0 - the original: dark navy, blue accent, rounded cards, log on the right
+        "appearance": "dark", "font": "Segoe UI", "mono": "Consolas",
+        "radius": 14, "border_w": 1, "log_left": False,
+        "PAGE_BG": "#0b1120", "HEADER_BG": "#111827", "CARD_BG": "#161f32",
+        "ROW_BG": "#1e293b", "BORDER": "#27344d", "TEXT": "#e5e7eb",
+        "TEXT_MUTED": "#8b97ad", "BLUE": "#3b82f6", "BLUE_HOVER": "#2563eb",
+        "GREEN": "#22c55e", "GREEN_HOVER": "#16a34a", "RED": "#ef4444",
+        "RED_HOVER": "#dc2626", "RED_DARK": "#4c1d1d", "AMBER": "#f59e0b",
+        "LOG_BG": "#070b14", "LOG_FG": "#a7f3d0",
+    },
+    {   # 1 - bright "office" look: light bg, serif font, softly-squared cards, log LEFT
+        "appearance": "light", "font": "Georgia", "mono": "Courier New",
+        "radius": 6, "border_w": 1, "log_left": True,
+        "PAGE_BG": "#eef1f6", "HEADER_BG": "#ffffff", "CARD_BG": "#ffffff",
+        "ROW_BG": "#eef2f7", "BORDER": "#d7dee8", "TEXT": "#1f2937",
+        "TEXT_MUTED": "#6b7280", "BLUE": "#4f46e5", "BLUE_HOVER": "#4338ca",
+        "GREEN": "#0d9488", "GREEN_HOVER": "#0f766e", "RED": "#e11d48",
+        "RED_HOVER": "#be123c", "RED_DARK": "#fee2e2", "AMBER": "#d97706",
+        "LOG_BG": "#0f172a", "LOG_FG": "#e2e8f0",
+    },
+    {   # 2 - "retro terminal": amber on black, monospace, hard square boxes, log LEFT
+        "appearance": "dark", "font": "Consolas", "mono": "Consolas",
+        "radius": 0, "border_w": 2, "log_left": True,
+        "PAGE_BG": "#0a0a07", "HEADER_BG": "#161308", "CARD_BG": "#14110a",
+        "ROW_BG": "#211b0e", "BORDER": "#3a2f12", "TEXT": "#f5deb3",
+        "TEXT_MUTED": "#b89b5e", "BLUE": "#d9a441", "BLUE_HOVER": "#c08f2f",
+        "GREEN": "#8bc34a", "GREEN_HOVER": "#7cb342", "RED": "#ff6b4a",
+        "RED_HOVER": "#e55335", "RED_DARK": "#3a1410", "AMBER": "#ffb347",
+        "LOG_BG": "#000000", "LOG_FG": "#ffb347",
+    },
+]
 
-ctk.set_appearance_mode("dark")
+# Remember the chosen look in a tiny file next to the script.
+THEME_FILE = os.path.join(config.BASE_DIR, ".theme_app")
+
+
+def load_theme_index():
+    # The relaunch hands the chosen index to the new process in SV_THEME_APP; the
+    # file is only a fallback so a cold start remembers the last look.
+    env = os.environ.get("SV_THEME_APP")
+    if env is not None:
+        try:
+            return int(env) % len(THEMES)
+        except ValueError:
+            pass
+    try:
+        return int(open(THEME_FILE).read().strip()) % len(THEMES)
+    except Exception:
+        return 0
+
+
+def next_theme():
+    # Pick the next look, then relaunch so every widget is rebuilt in it.
+    nxt = (load_theme_index() + 1) % len(THEMES)
+    try:
+        with open(THEME_FILE, "w") as f:
+            f.write(str(nxt))
+    except Exception:
+        pass
+    # Popen (not os.execv) so a path with spaces is quoted correctly on Windows.
+    import subprocess
+    subprocess.Popen([sys.executable] + sys.argv,
+                     env=dict(os.environ, SV_THEME_APP=str(nxt)))
+    os._exit(0)
+
+
+T = THEMES[load_theme_index()]
+PAGE_BG    = T["PAGE_BG"]
+HEADER_BG  = T["HEADER_BG"]
+CARD_BG    = T["CARD_BG"]
+ROW_BG     = T["ROW_BG"]
+BORDER     = T["BORDER"]
+TEXT       = T["TEXT"]
+TEXT_MUTED = T["TEXT_MUTED"]
+BLUE       = T["BLUE"]
+BLUE_HOVER = T["BLUE_HOVER"]
+GREEN      = T["GREEN"]
+GREEN_HOVER = T["GREEN_HOVER"]
+RED        = T["RED"]
+RED_HOVER  = T["RED_HOVER"]
+RED_DARK   = T["RED_DARK"]
+AMBER      = T["AMBER"]
+LOG_BG     = T["LOG_BG"]
+LOG_FG     = T["LOG_FG"]
+RADIUS     = T["radius"]       # card/button roundness: 14 round, 6 soft, 0 square
+BORDER_W   = T["border_w"]     # card border thickness
+LOG_LEFT   = T["log_left"]     # True = put the activity log in the LEFT column
+
+ctk.set_appearance_mode(T["appearance"])
 
 
 # ===================================================================
@@ -315,17 +390,17 @@ window.geometry("1080x660")
 window.minsize(960, 600)
 window.configure(fg_color=PAGE_BG)
 
-FONT_TITLE      = ctk.CTkFont("Segoe UI", 20, "bold")
-FONT_CARD_TITLE = ctk.CTkFont("Segoe UI", 15, "bold")
-FONT_TEXT       = ctk.CTkFont("Segoe UI", 13)
-FONT_BOLD       = ctk.CTkFont("Segoe UI", 13, "bold")
-FONT_SMALL      = ctk.CTkFont("Segoe UI", 11)
-FONT_SMALL_BOLD = ctk.CTkFont("Segoe UI", 11, "bold")
-FONT_MONO       = ctk.CTkFont("Consolas", 12)
+FONT_TITLE      = ctk.CTkFont(T["font"], 20, "bold")
+FONT_CARD_TITLE = ctk.CTkFont(T["font"], 15, "bold")
+FONT_TEXT       = ctk.CTkFont(T["font"], 13)
+FONT_BOLD       = ctk.CTkFont(T["font"], 13, "bold")
+FONT_SMALL      = ctk.CTkFont(T["font"], 11)
+FONT_SMALL_BOLD = ctk.CTkFont(T["font"], 11, "bold")
+FONT_MONO       = ctk.CTkFont(T["mono"], 12)
 
 
 def make_card(parent, title_text, hint_text):
-    card = ctk.CTkFrame(parent, fg_color=CARD_BG, corner_radius=14, border_width=1, border_color=BORDER)
+    card = ctk.CTkFrame(parent, fg_color=CARD_BG, corner_radius=RADIUS, border_width=BORDER_W, border_color=BORDER)
     ctk.CTkLabel(card, text=title_text, text_color=TEXT, font=FONT_CARD_TITLE,
                  anchor="w").pack(fill="x", padx=20, pady=(14, 0))
     ctk.CTkLabel(card, text=hint_text, text_color=TEXT_MUTED, font=FONT_SMALL,
@@ -334,7 +409,7 @@ def make_card(parent, title_text, hint_text):
 
 
 def make_pill(parent, text, text_color, bg_color):
-    return ctk.CTkLabel(parent, text="  " + text + "  ", height=26, corner_radius=13,
+    return ctk.CTkLabel(parent, text="  " + text + "  ", height=26, corner_radius=RADIUS,
                         fg_color=bg_color, text_color=text_color, font=FONT_SMALL_BOLD)
 
 
@@ -342,14 +417,14 @@ def make_pill(parent, text, text_color, bg_color):
 header = ctk.CTkFrame(window, fg_color=HEADER_BG, corner_radius=0, height=86)
 header.pack(fill="x")
 
-logo = ctk.CTkLabel(header, text="\U0001F4DE", width=50, height=50, corner_radius=12,
+logo = ctk.CTkLabel(header, text="\U0001F4DE", width=50, height=50, corner_radius=RADIUS,
                     fg_color=BLUE, text_color="white", font=ctk.CTkFont("Segoe UI Emoji", 22))
 logo.pack(side="left", padx=(24, 14), pady=18)
 
 title_box = ctk.CTkFrame(header, fg_color="transparent")
 title_box.pack(side="left")
 ctk.CTkLabel(title_box, text="Live Voice Call" + ("   ·   " + my_name if my_name else ""),
-             text_color="white", font=FONT_TITLE, anchor="w").pack(fill="x")
+             text_color=TEXT, font=FONT_TITLE, anchor="w").pack(fill="x")
 # The pills now show the WEAK crypto this build uses (one layer, no HMAC, tiny RSA).
 layers_row = ctk.CTkFrame(title_box, fg_color="transparent")
 layers_row.pack(fill="x", pady=(4, 0))
@@ -362,15 +437,30 @@ status_pill = make_pill(header, "●  Listening", "#bbf7d0", "#14402a")
 status_pill.pack(side="right", padx=(6, 24))
 make_pill(header, "My IP  " + get_my_ip() + " : " + str(config.PORT), TEXT, ROW_BG).pack(side="right", padx=6)
 
+# Hidden button: a tiny gear in the very top-right corner, same colour as the header
+# so it blends in (it only shows faintly on hover). Click it to cycle the look.
+theme_button = ctk.CTkButton(header, text="⚙", width=22, height=22, corner_radius=4,
+                             fg_color=HEADER_BG, hover_color=BORDER, text_color=HEADER_BG,
+                             font=ctk.CTkFont(T["font"], 14), command=next_theme)
+theme_button.place(relx=1.0, y=4, x=-6, anchor="ne")
+# Invisible until the mouse is over it, then the gear shows.
+theme_button.bind("<Enter>", lambda e: theme_button.configure(text_color=TEXT))
+theme_button.bind("<Leave>", lambda e: theme_button.configure(text_color=HEADER_BG))
+
 # ---- Body: two columns ----
 body = ctk.CTkFrame(window, fg_color="transparent")
 body.pack(fill="both", expand=True, padx=20, pady=20)
-body.grid_columnconfigure(0, weight=3)
-body.grid_columnconfigure(1, weight=2)
+# The log sits on the right by default; some themes move it to the LEFT column,
+# which re-lays-out the whole screen.
+content_col = 1 if LOG_LEFT else 0
+log_col     = 0 if LOG_LEFT else 1
+body.grid_columnconfigure(content_col, weight=3)
+body.grid_columnconfigure(log_col, weight=2)
 body.grid_rowconfigure(0, weight=1)
 
 left_column = ctk.CTkFrame(body, fg_color="transparent")
-left_column.grid(row=0, column=0, sticky="nsew", padx=(0, 10))
+left_column.grid(row=0, column=content_col, sticky="nsew",
+                 padx=((10, 0) if content_col == 1 else (0, 10)))
 
 # ---- Card 1: make a call ----
 call_card = make_card(left_column, "Call the other laptop", "Type their IP and press Call - your mic streams live until you hang up")
@@ -378,11 +468,11 @@ call_card.pack(fill="x")
 
 ctk.CTkLabel(call_card, text="Their IP address", text_color=TEXT_MUTED, font=FONT_SMALL_BOLD,
              anchor="w").pack(fill="x", padx=20)
-peer_ip_entry = ctk.CTkEntry(call_card, placeholder_text="e.g. 192.168.1.20", height=38, corner_radius=8,
+peer_ip_entry = ctk.CTkEntry(call_card, placeholder_text="e.g. 192.168.1.20", height=38, corner_radius=RADIUS,
                              fg_color=ROW_BG, border_color=BORDER, text_color=TEXT, font=FONT_TEXT)
 peer_ip_entry.pack(fill="x", padx=20, pady=(4, 12))
 
-outgoing_box = ctk.CTkFrame(call_card, fg_color=ROW_BG, corner_radius=8)
+outgoing_box = ctk.CTkFrame(call_card, fg_color=ROW_BG, corner_radius=RADIUS)
 outgoing_box.pack(fill="x", padx=20)
 outgoing_label = ctk.CTkLabel(outgoing_box, text="Not in a call", text_color=TEXT_MUTED,
                               font=FONT_TEXT, anchor="w")
@@ -393,12 +483,12 @@ buttons_row.pack(fill="x", padx=20, pady=12)
 buttons_row.grid_columnconfigure(0, weight=3)
 buttons_row.grid_columnconfigure(1, weight=1)
 call_button = ctk.CTkButton(buttons_row, text="\U0001F4DE   Call", command=on_call_click,
-                            height=46, corner_radius=10, fg_color=GREEN, hover_color=GREEN_HOVER,
-                            text_color="white", font=ctk.CTkFont("Segoe UI", 15, "bold"))
+                            height=46, corner_radius=RADIUS, fg_color=GREEN, hover_color=GREEN_HOVER,
+                            text_color="white", font=ctk.CTkFont(T["font"], 15, "bold"))
 call_button.grid(row=0, column=0, sticky="ew", padx=(0, 6))
 hangup_button = ctk.CTkButton(buttons_row, text="Hang up", command=on_hangup_click,
-                              height=46, corner_radius=10, fg_color=RED, hover_color=RED_HOVER,
-                              text_color="white", font=ctk.CTkFont("Segoe UI", 15, "bold"),
+                              height=46, corner_radius=RADIUS, fg_color=RED, hover_color=RED_HOVER,
+                              text_color="white", font=ctk.CTkFont(T["font"], 15, "bold"),
                               text_color_disabled="#64748b")
 hangup_button.configure(state="disabled")
 hangup_button.grid(row=0, column=1, sticky="ew", padx=(6, 0))
@@ -417,7 +507,7 @@ demo_switch = ctk.CTkSwitch(incoming_card, text="Prove it's encrypted  (play sta
                             progress_color=AMBER, text_color=TEXT)
 demo_switch.pack(anchor="w", padx=20, pady=(0, 8))
 decrypt_demo_button = ctk.CTkButton(incoming_card, text="Decrypt the recording & play A's real voice",
-                                    command=on_decrypt_demo_click, height=40, corner_radius=10,
+                                    command=on_decrypt_demo_click, height=40, corner_radius=RADIUS,
                                     fg_color=GREEN, hover_color=GREEN_HOVER, text_color="white",
                                     font=FONT_BOLD, state="disabled", text_color_disabled="#64748b")
 decrypt_demo_button.pack(fill="x", padx=20, pady=(0, 14))
@@ -428,9 +518,10 @@ make_pill(incoming_card, "DEMO BUILD - deliberately breakable, not secure", "#fd
 
 # ---- Card 3 (right column): activity log ----
 log_card = make_card(body, "Activity log", "Each step of the call and the encryption")
-log_card.grid(row=0, column=1, sticky="nsew", padx=(10, 0))
-log_box = ctk.CTkTextbox(log_card, font=FONT_MONO, fg_color="#070b14", text_color="#a7f3d0",
-                         corner_radius=8, border_width=1, border_color=BORDER, wrap="word")
+log_card.grid(row=0, column=log_col, sticky="nsew",
+              padx=((10, 0) if log_col == 1 else (0, 10)))
+log_box = ctk.CTkTextbox(log_card, font=FONT_MONO, fg_color=LOG_BG, text_color=LOG_FG,
+                         corner_radius=RADIUS, border_width=BORDER_W, border_color=BORDER, wrap="word")
 log_box.pack(fill="both", expand=True, padx=20, pady=(0, 20))
 log_box.configure(state="disabled")
 

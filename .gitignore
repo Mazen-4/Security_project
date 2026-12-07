@@ -13,6 +13,8 @@ tools/*
 captured/
 received/
 __pycache__/
+.theme_app
+.theme_hacker
 
 # PyInstaller build output / logs
 build/
