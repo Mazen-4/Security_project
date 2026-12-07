@@ -27,8 +27,8 @@ from tkinter import messagebox
 import customtkinter as ctk
 
 import config
-from audio import mic_frames, open_speaker, play_frame, close_speaker
-from network import start_call, send_frame, hang_up, listen_for_calls
+from audio import mic_frames, open_speaker, play_frame, close_speaker, play_audio
+from network import start_call, send_frame, hang_up, listen_for_calls, open_packet
 
 
 # ===================================================================
@@ -41,6 +41,14 @@ call_start_time = 0                 # when our outgoing call started (for the ti
 
 # The receiver's live speaker stream (opened when a call comes in, closed at the end).
 speaker = {"p": None, "stream": None}
+
+# "Prove it's encrypted" demo (off by default). When ON, an incoming call is played
+# as the raw AES static that actually crosses the wire, and every encrypted frame is
+# kept so that afterwards you can decrypt the recording and hear A's real voice - proof
+# that the channel carried ciphertext, not plain audio.
+demo_mode = False
+demo_packets = []           # raw encrypted frames of the current/last call
+demo_key = None             # that call's AES key (to decrypt the recording on demand)
 
 
 def get_my_ip():
@@ -78,20 +86,40 @@ def log_from_thread(text):
 # ----- receiver callbacks (run in the listening thread) -----
 def on_call_start(caller_ip):
     # Someone is calling us: open the speaker and tell the window.
+    if demo_mode:
+        demo_packets.clear()            # start recording this call's encrypted frames
     speaker["p"], speaker["stream"] = open_speaker()
     events.put(("incoming_start", caller_ip))
 
 
 def on_frame(audio_bytes):
     # One live frame arrived and was decrypted - play it right away.
+    # In demo mode we play the raw static instead (see on_raw), so skip the clear audio.
+    if demo_mode:
+        return
     if speaker["stream"] is not None:
         play_frame(speaker["stream"], audio_bytes)
+
+
+def on_raw(packet, aes_key):
+    # The RAW encrypted frame, before decryption. Only used by the "prove it's
+    # encrypted" demo: play the ciphertext as static and keep it (with the key) so the
+    # recording can be decrypted on demand once the call ends.
+    global demo_key
+    if not demo_mode:
+        return
+    demo_key = aes_key
+    demo_packets.append(packet)
+    if speaker["stream"] is not None:
+        play_frame(speaker["stream"], packet[config.AES_BLOCK_SIZE:])   # skip the IV
 
 
 def on_call_end(caller_ip):
     if speaker["stream"] is not None:
         close_speaker(speaker["p"], speaker["stream"])
         speaker["p"], speaker["stream"] = None, None
+    if demo_mode and demo_packets:
+        events.put(("demo_ready", len(demo_packets)))
     events.put(("incoming_end", caller_ip))
 
 
@@ -101,7 +129,7 @@ def on_call_end(caller_ip):
 def listening_job():
     # Always wait for incoming calls.
     try:
-        listen_for_calls(on_call_start, on_frame, on_call_end, log_from_thread)
+        listen_for_calls(on_call_start, on_frame, on_call_end, log_from_thread, on_raw=on_raw)
     except OSError as error:
         # Usually means another program is already using the port.
         events.put(("listen_failed", str(error)))
@@ -136,6 +164,36 @@ def on_call_click():
 
 def on_hangup_click():
     hangup_event.set()                             # stops mic_frames -> ends the call
+
+
+def on_demo_toggle():
+    # Flip the "prove it's encrypted" mode on/off.
+    global demo_mode
+    demo_mode = (demo_switch.get() == 1)
+    add_to_log("Prove-it's-encrypted demo " + ("ON - the next call plays as static; "
+               "decrypt it afterwards." if demo_mode else "OFF - calls play normally."))
+
+
+def decrypt_demo_job():
+    # Decrypt the recorded (encrypted) call and play A's real voice: proof that the
+    # wire carried ciphertext, and that only the key turns it back into audio.
+    log_from_thread("Decrypting the recorded call with the AES key ...")
+    pcm = bytearray()
+    for packet in demo_packets:
+        try:
+            pcm += open_packet(demo_key, packet)
+        except Exception:
+            pass                                   # skip any odd frame, keep the rest
+    log_from_thread("Decrypted - this is A's real voice, rebuilt from the exact static that was on the wire.")
+    play_audio(bytes(pcm))
+    events.put(("demo_played",))
+
+
+def on_decrypt_demo_click():
+    if not demo_packets:
+        return
+    decrypt_demo_button.configure(state="disabled", text="Playing A's real voice...")
+    start_thread(decrypt_demo_job)
 
 
 # ===================================================================
@@ -198,12 +256,27 @@ def check_events():
             set_outgoing("Call ended.", TEXT_MUTED)
 
         elif kind == "incoming_start":
-            set_incoming("●  In call with " + event[1] + "   - playing their voice live", GREEN)
-            add_to_log("Incoming call from " + event[1])
+            if demo_mode:
+                set_incoming("●  In call with " + event[1]
+                             + "   - playing the ENCRYPTED static (decrypt it after)", AMBER)
+                add_to_log("Incoming call from " + event[1]
+                           + " - playing what is really on the wire: encrypted static, not voice.")
+            else:
+                set_incoming("●  In call with " + event[1] + "   - playing their voice live", GREEN)
+                add_to_log("Incoming call from " + event[1])
 
         elif kind == "incoming_end":
             set_incoming("Waiting for calls...", TEXT_MUTED)
             add_to_log("Incoming call from " + event[1] + " ended")
+
+        elif kind == "demo_ready":
+            decrypt_demo_button.configure(state="normal")
+            add_to_log("Recorded the call as encrypted static (" + str(event[1])
+                       + " frames). Press Decrypt to hear A's real voice.")
+
+        elif kind == "demo_played":
+            decrypt_demo_button.configure(state="normal",
+                                          text="Decrypt the recording & play A's real voice")
 
     window.after(100, check_events)
 
@@ -335,7 +408,19 @@ incoming_card = make_card(left_column, "Incoming call", "Calls to you are answer
 incoming_card.pack(fill="both", expand=True, pady=(16, 0))
 incoming_label = ctk.CTkLabel(incoming_card, text="Waiting for calls...", text_color=TEXT_MUTED,
                               font=FONT_TEXT, anchor="w")
-incoming_label.pack(fill="x", padx=20, pady=(0, 16))
+incoming_label.pack(fill="x", padx=20, pady=(0, 10))
+
+# "Prove it's encrypted" demo: play the raw AES static that crosses the wire, then
+# decrypt the recording on demand to show the SAME call as A's real voice.
+demo_switch = ctk.CTkSwitch(incoming_card, text="Prove it's encrypted  (play static, then decrypt)",
+                            command=on_demo_toggle, font=FONT_SMALL_BOLD,
+                            progress_color=AMBER, text_color=TEXT)
+demo_switch.pack(anchor="w", padx=20, pady=(0, 8))
+decrypt_demo_button = ctk.CTkButton(incoming_card, text="Decrypt the recording & play A's real voice",
+                                    command=on_decrypt_demo_click, height=40, corner_radius=10,
+                                    fg_color=GREEN, hover_color=GREEN_HOVER, text_color="white",
+                                    font=FONT_BOLD, state="disabled", text_color_disabled="#64748b")
+decrypt_demo_button.pack(fill="x", padx=20, pady=(0, 14))
 
 # A small "this build is insecure" reminder.
 make_pill(incoming_card, "DEMO BUILD - deliberately breakable, not secure", "#fde68a", "#4a3410").pack(

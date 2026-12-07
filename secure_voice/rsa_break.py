@@ -28,11 +28,18 @@ def _find_yafu():
     # config.BASE_DIR is the secure_voice folder; tools/ sits beside it (and beside
     # the .exe when frozen).
     exe = "yafu.exe" if os.name == "nt" else "yafu"
-    candidates = [
-        os.environ.get("YAFU_PATH", ""),
-        os.path.join(os.path.dirname(config.BASE_DIR), "tools", exe),
-        os.path.join(config.BASE_DIR, "tools", exe),
-    ]
+    candidates = [os.environ.get("YAFU_PATH", "")]
+    # Look for tools/<exe> next to BASE_DIR and in EVERY parent folder above it. This
+    # finds it whether run from source (tools/ sits beside secure_voice) or as the
+    # frozen .exe (which lives in dist/, two levels below the project's tools/ folder -
+    # that path mismatch was the old "yafu not found").
+    folder = config.BASE_DIR
+    while True:
+        candidates.append(os.path.join(folder, "tools", exe))
+        parent = os.path.dirname(folder)
+        if parent == folder:        # reached the drive root
+            break
+        folder = parent
     for path in candidates:
         if path and os.path.isfile(path):
             return path

@@ -32,8 +32,18 @@ HASH_MODE = "22000"      # WPA-PBKDF2-PMKID+EAPOL
 def _find_hashcat():
     # tools/hashcat.exe, or tools/hashcat-x.y.z/hashcat.exe after unzipping.
     exe = "hashcat.exe" if os.name == "nt" else "hashcat"
-    tools = [os.path.join(os.path.dirname(config.BASE_DIR), "tools"),
-             os.path.join(config.BASE_DIR, "tools")]
+    # Look in tools/ next to BASE_DIR and in EVERY parent folder above it, so it is
+    # found whether run from source (tools/ sits beside secure_voice) or as the frozen
+    # .exe (which lives in dist/, two levels below the project's tools/ folder - that
+    # path mismatch was the old "hashcat not found").
+    tools = []
+    folder = config.BASE_DIR
+    while True:
+        tools.append(os.path.join(folder, "tools"))
+        parent = os.path.dirname(folder)
+        if parent == folder:        # reached the drive root
+            break
+        folder = parent
     for base in tools:
         direct = os.path.join(base, exe)
         if os.path.isfile(direct):

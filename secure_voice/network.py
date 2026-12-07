@@ -138,14 +138,19 @@ def accept_call(conn, private_key, public_key, log=print):
     return aes_key
 
 
-def receive_frames(conn, aes_key, on_frame, log=print):
+def receive_frames(conn, aes_key, on_frame, log=print, on_raw=None):
     # Decrypt and hand over every frame until the caller hangs up (socket closes).
+    # on_raw(packet, aes_key) - optional: the RAW on-the-wire bytes before decryption
+    #   (used by the "prove it's encrypted" demo in app.py to play the ciphertext as
+    #   static and to decrypt the recording afterwards). Normal callers leave it None.
     count = 0
     while True:
         try:
             packet = receive_block(conn)
         except (ConnectionError, OSError):
             break                                      # caller hung up
+        if on_raw is not None:
+            on_raw(packet, aes_key)
         try:
             audio_bytes = open_packet(aes_key, packet)
         except Exception as error:
@@ -158,11 +163,12 @@ def receive_frames(conn, aes_key, on_frame, log=print):
     log("Caller hung up (" + str(count) + " frames received)")
 
 
-def listen_for_calls(on_call_start, on_frame, on_call_end, log=print):
+def listen_for_calls(on_call_start, on_frame, on_call_end, log=print, on_raw=None):
     # Wait for incoming calls forever.
     #   on_call_start(caller_ip)  - a new call began
     #   on_frame(audio_bytes)     - one live audio frame arrived (already decrypted)
     #   on_call_end(caller_ip)    - the call ended
+    #   on_raw(packet, aes_key)   - optional: the raw encrypted frame (see receive_frames)
 
     # One RSA key pair for this whole listening session.
     log("Generating the (tiny, demo-only) RSA key pair...")
@@ -183,7 +189,7 @@ def listen_for_calls(on_call_start, on_frame, on_call_end, log=print):
         try:
             aes_key = accept_call(conn, private_key, public_key, log)
             on_call_start(caller_ip)
-            receive_frames(conn, aes_key, on_frame, log)
+            receive_frames(conn, aes_key, on_frame, log, on_raw=on_raw)
         except Exception as error:
             log("Error during call: " + str(error))
         finally:
