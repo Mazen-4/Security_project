@@ -841,8 +841,10 @@ def next_theme():
     except Exception:
         pass
     # Popen (not os.execv) so a path with spaces is quoted correctly on Windows.
+    # In a frozen .exe sys.argv[0] IS the exe, so drop it; from source it's the script.
     import subprocess
-    subprocess.Popen([sys.executable] + sys.argv,
+    args = sys.argv[1:] if getattr(sys, "frozen", False) else sys.argv
+    subprocess.Popen([sys.executable] + args,
                      env=dict(os.environ, SV_THEME_HACKER=str(nxt)))
     os._exit(0)
 
