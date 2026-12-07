@@ -55,9 +55,9 @@ def _netsh(args):
     return proc
 
 
-# A WPA2-PSK (AES) Wi-Fi profile. Windows needs this little XML file to describe
-# the network and the password before it will try to connect. {ssid} and {key}
-# are filled in (and XML-escaped) for each guess.
+# A personal (PSK/SAE) Wi-Fi profile. Windows needs this little XML file to describe
+# the network and the password before it will try to connect. {ssid} and {key} are
+# filled in (and XML-escaped) for each guess; {auth} selects the security mode.
 _PROFILE_XML = """<?xml version="1.0"?>
 <WLANProfile xmlns="http://www.microsoft.com/networking/WLAN/profile/v1">
   <name>{ssid}</name>
@@ -66,7 +66,7 @@ _PROFILE_XML = """<?xml version="1.0"?>
   <connectionMode>manual</connectionMode>
   <MSM><security>
     <authEncryption>
-      <authentication>WPA2PSK</authentication>
+      <authentication>{auth}</authentication>
       <encryption>AES</encryption>
       <useOneX>false</useOneX>
     </authEncryption>
@@ -79,10 +79,16 @@ _PROFILE_XML = """<?xml version="1.0"?>
 </WLANProfile>
 """
 
+# Security modes to try, in order, for EACH password. WPA2PSK joins WPA2 and
+# WPA2/WPA3-mixed networks; WPA3SAE joins WPA3-only networks (the default on modern
+# phone hotspots), which a WPA2PSK profile silently refuses. Trying both means a
+# correct password is found whatever mode the network really uses.
+_PROFILE_MODES = ["WPA2PSK", "WPA3SAE"]
 
-def build_profile_xml(ssid, password):
+
+def build_profile_xml(ssid, password, auth="WPA2PSK"):
     """Return the WLAN profile XML for this SSID + password (both XML-escaped)."""
-    return _PROFILE_XML.format(ssid=escape(ssid), key=escape(password))
+    return _PROFILE_XML.format(ssid=escape(ssid), key=escape(password), auth=auth)
 
 
 def list_networks():
@@ -200,12 +206,10 @@ def _try_password(ssid, password, on_log=lambda *_: None, settle_seconds=18.0,
     guess fails we log WHY (profile rejected / final interface state) so a silent
     blocker shows up instead of a misleading "password not found".
     """
-    xml = build_profile_xml(ssid, password)
-    # Write the profile to a temp file for "netsh wlan add profile".
+    # One temp file for "netsh wlan add profile"; rewritten for each security mode.
     handle, xml_path = tempfile.mkstemp(suffix=".xml")
+    os.close(handle)
     try:
-        with os.fdopen(handle, "w", encoding="utf-8") as f:
-            f.write(xml)
         # Start this guess from a DISCONNECTED state. A correct password can take
         # longer than one guess to finish associating; without this, that late
         # connection lands while the NEXT (wrong) guess is polling and gets
@@ -229,30 +233,39 @@ def _try_password(ssid, password, on_log=lambda *_: None, settle_seconds=18.0,
                    "settings, then retry.")
             return False
 
-        added = _netsh(["wlan", "add", "profile", "filename=" + xml_path, "user=current"])
-        if added.returncode != 0:
-            # No profile = connect can never work (e.g. WLAN AutoConfig service off).
-            # Show the real message. (returncode, not an English word, so this is
-            # correct on non-English Windows too.)
-            on_log("    ! could not add Wi-Fi profile: "
-                   + (added.stdout.strip() or added.stderr.strip() or "unknown error"))
-        _netsh(["wlan", "connect", "name=" + ssid, "ssid=" + ssid])
+        # Try this password under each security mode (WPA2-PSK, then WPA3-SAE). A phone
+        # hotspot is often WPA3-only, which a WPA2 profile silently refuses - so ONE
+        # mode failing does NOT mean the password is wrong; we try the next before
+        # giving up on this password.
+        for auth in _PROFILE_MODES:
+            with open(xml_path, "w", encoding="utf-8") as f:
+                f.write(build_profile_xml(ssid, password, auth))
+            _netsh(["wlan", "disconnect"])
+            added = _netsh(["wlan", "add", "profile", "filename=" + xml_path, "user=current"])
+            if added.returncode != 0:
+                # This mode's profile was rejected (e.g. Windows too old for WPA3, or
+                # WLAN AutoConfig off). Show why and try the next mode. returncode, not
+                # an English word, so this is correct on non-English Windows too.
+                on_log("    ! " + auth + " profile rejected: "
+                       + (added.stdout.strip() or added.stderr.strip() or "unknown error"))
+                continue
+            _netsh(["wlan", "connect", "name=" + ssid, "ssid=" + ssid])
 
-        # Confirm success by REACHABILITY, not by the SSID field. A wrong WPA2 key
-        # still associates, so Windows shows the target SSID all through its failing
-        # "authenticating" retries (often well past any hold window) - that is why
-        # trusting the SSID reported the FIRST guess as correct. But a wrong key never
-        # gets an IP, so it can reach NO gateway. We require: joined to this SSID AND
-        # a default gateway is pingable that was NOT already reachable before the guess
-        # (baseline_gateways, e.g. a wired link on this laptop). A wrong key cannot
-        # produce that; a correct key does within a few seconds.
-        deadline = time.time() + settle_seconds
-        while time.time() < deadline:
-            if _ssid_match(connected_ssid(), ssid) and (_reachable_gateways() - baseline_gateways):
-                return True                  # real IP + reachable gateway = key worked
-            time.sleep(1.0)
+            # Confirm success by REACHABILITY, not by the SSID field. A wrong key
+            # still associates, so Windows shows the target SSID all through its failing
+            # "authenticating" retries (often well past any hold window) - that is why
+            # trusting the SSID reported the FIRST guess as correct. But a wrong key never
+            # gets an IP, so it can reach NO gateway. We require: joined to this SSID AND
+            # a default gateway is pingable that was NOT already reachable before the guess
+            # (baseline_gateways, e.g. a wired link on this laptop). A wrong key cannot
+            # produce that; a correct key does within a few seconds.
+            deadline = time.time() + settle_seconds
+            while time.time() < deadline:
+                if _ssid_match(connected_ssid(), ssid) and (_reachable_gateways() - baseline_gateways):
+                    return True              # real IP + reachable gateway = key worked
+                time.sleep(1.0)
 
-        # Timed out. Report the interface state so the real cause is visible:
+        # Every mode timed out. Report the interface state so the real cause is visible:
         #   disconnected            -> wrong password (expected for most guesses)
         #   authenticating/associating -> RIGHT password but slower than the wait
         #                                 (raise settle_seconds)
@@ -339,6 +352,9 @@ if __name__ == "__main__":
     xml = build_profile_xml("My&Net", "pa<ss>&word")
     assert "<name>My&amp;Net</name>" in xml, "SSID not escaped"
     assert "pa&lt;ss&gt;&amp;word" in xml, "password not escaped"
+    assert "<authentication>WPA2PSK</authentication>" in xml, "default mode should be WPA2PSK"
+    # WPA3 mode must render too (phone hotspots are often WPA3-only).
+    assert "<authentication>WPA3SAE</authentication>" in build_profile_xml("N", "12345678", "WPA3SAE")
 
     # Word-list cleaning: trims spaces, drops blanks, de-duplicates, and enforces
     # the WPA2 8..63 length rule.
