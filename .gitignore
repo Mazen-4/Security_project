@@ -13,3 +13,7 @@ tools/*
 captured/
 received/
 __pycache__/
+
+# PyInstaller build output / logs
+build/
+*.log
